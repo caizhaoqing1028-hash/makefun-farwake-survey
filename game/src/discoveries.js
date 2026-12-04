@@ -1,10 +1,10 @@
 // What each kind of world or site turns out to be when scanned, the readings that light up during
 // the scan, how much survey data it is worth, and what it changes: fuel to harvest, an upgrade
 // to choose, a hidden system or a shortcut lane on the starmap, the fold lane home.
-import { PLANET_TYPES } from './config.js';
+import { ACTIONS, PLANET_TYPES } from './config.js';
 import { createRng, hashSeed } from './rng.js';
 import { revealLane } from './cluster-gen.js';
-import { drawUpgradeChoices } from './ship.js';
+import { drawUpgradeChoices, repairHull } from './ship.js';
 
 const SITE_INFO = {
   'relic:secret': { label: 'ANCIENT RELIC', value: 120 },
@@ -100,6 +100,12 @@ export function applyDiscovery(game, body) {
       body.skimmable = true;
       rewards.push({ text: 'SKIM FUEL IN UPPER ATMOSPHERE  [HOLD E]', tone: 'fuel' });
       break;
+    case 'ocean':
+    case 'jungle': {
+      const hull = repairHull(ship, ACTIONS.organicHull);
+      rewards.push({ text: hull > 0 ? `ORGANICS FOR REPAIRS: +${Math.round(hull)} HULL` : 'LIFE: ORGANICS LOGGED FOR HOME', tone: 'hull' });
+      break;
+    }
     case 'lava':
       rewards.push({ text: 'HEAT BLOOM: HULL WEARS NEARBY', tone: 'warn' });
       break;

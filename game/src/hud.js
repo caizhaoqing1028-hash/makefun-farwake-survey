@@ -111,7 +111,7 @@ export function drawSystemHeader(ctx, game) {
   ctx.fillText(`${system.star.label} · DEPTH ${system.depth} · SURVEYED ${scanned}/${total}`, cx, 68);
   ctx.font = `700 15px ${FONT.ui}`;
   ctx.fillStyle = COLORS.amber;
-  ctx.fillText(`DATA x${system.multiplier} PER SCAN`, cx, 90);
+  ctx.fillText(system.fullySurveyed ? `DATA x${system.multiplier} · FULLY SURVEYED` : `DATA x${system.multiplier} PER SCAN · SURVEY ALL FOR +25%`, cx, 90);
 }
 
 function entryIcon(ctx, entry, x, y) {
@@ -336,7 +336,7 @@ export function drawPromptBar(ctx, game, time, target) {
   if (game.ship.fuel < 0.5 && !game.action) lines.push({ text: 'TANKS DRY · DRIFT TO ICE OR A RELAY, OR PRESS [R] TO CALL A TOW', color: COLORS.red });
   if (game.action) lines.push({ text: game.action.ready ? `[E] ${game.action.label}` : `${game.action.why} · ${game.action.label}`, color: game.action.ready ? COLORS.amber : COLORS.dim });
   if (target && !scanner.holding) lines.push({ text: `HOLD [SPACE] TO SCAN ${target.name.toUpperCase()}`, color: COLORS.cyan });
-  if (lines.length === 0 && game.expedition.route.length < 2) {
+  if (lines.length === 0 && !scanner.holding && game.expedition.route.length < 2) {
     const t = game.tutorial;
     if (!t.thrusted) lines.push({ text: '[W] THRUST · [A][D] TURN · [S] BRAKE · [SHIFT] BOOST', color: COLORS.text });
     else if (!t.scanned) lines.push({ text: 'FLY WITHIN SCANNER RANGE OF A WORLD, THEN HOLD [SPACE]', color: COLORS.text });

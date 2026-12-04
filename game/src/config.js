@@ -10,7 +10,7 @@ export const GAME_TITLE = 'FARWAKE SURVEY';
 /** The expedition's clock and its hard limits. */
 export const EXPEDITION = {
   maxDays: 40,
-  secondsPerDay: 22,
+  secondsPerDay: 25,
   harvestDays: 1,
   dockDays: 1,
 };
@@ -20,8 +20,8 @@ export const SHIP = {
   maxFuel: 100,
   maxHull: 100,
   turnRate: 3.4,
-  thrust: 150,
-  boostThrust: 290,
+  thrust: 115,
+  boostThrust: 240,
   brakeThrust: 170,
   fuelPerSecond: 1.1,
   boostFuelPerSecond: 3.2,
@@ -72,6 +72,8 @@ export const ACTIONS = {
   salvageHull: 28,
   relayFuel: 45,
   relayHull: 35,
+  organicHull: 15,
+  fullSurveyBonus: 0.25,
 };
 
 /** Data multiplier by depth in the cluster: the further out, the more a scan is worth. */

@@ -212,7 +212,28 @@ function stageReport(game, camera) {
   return { mode: 'report', reportAge: 2 };
 }
 
-const SCENES = { flight: stageFlight, starmap: stageStarmap, discovery: stageDiscovery, report: stageReport };
+/**
+ * The title's backdrop: Kestrel-9 burning past Wake's ocean world, the world large on the right.
+ * main.js calls this every frame on the title screen as the world turns.
+ */
+export function stageTitleScene(game, camera) {
+  const ocean = game.system.bodies.find((b) => b.type === 'ocean') ?? game.system.bodies[0];
+  const ship = game.ship;
+  ship.x = ocean.x - 52;
+  ship.y = ocean.y + 34;
+  ship.angle = -0.5;
+  ship.vx = 0;
+  ship.vy = 0;
+  ship.thrusting = true;
+  ship.boosting = false;
+  camera.zoom = 4.6;
+  camera.targetZoom = 4.6;
+  camera.x = ocean.x - 96;
+  camera.y = ocean.y + 4;
+  return { mode: 'title' };
+}
+
+const SCENES = { title: stageTitleScene, flight: stageFlight, starmap: stageStarmap, discovery: stageDiscovery, report: stageReport };
 
 /** Build the named scene for `seed`; returns the state main.js renders. */
 export function stageShot(name, seed) {

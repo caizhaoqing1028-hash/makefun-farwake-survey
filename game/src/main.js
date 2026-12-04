@@ -18,7 +18,7 @@ import { findScanTarget, lockTarget } from './scanner.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
 import { loadBest, saveBest } from './save.js';
-import { stageShot } from './shots.js';
+import { stageShot, stageTitleScene } from './shots.js';
 import { SHIP } from './config.js';
 
 const MAX_FRAME = 0.25;
@@ -72,7 +72,7 @@ function render(state) {
   const flying = mode === 'flight' || mode === 'card' || mode === 'paused';
   const plan = flying && !state.hidePlan ? planTrajectory(game.ship, game.system) : null;
   if (mode === 'starmap' || mode === 'report') drawSky(ctx, view.starfield, view.nebula, camera.x, camera.y);
-  else drawFlightScene(ctx, game, camera, view, time, plan);
+  else drawFlightScene(ctx, game, camera, view, time, plan, mode === 'title');
   if (mode === 'title') {
     drawTitleScreen(ctx, time, state.best);
   } else if (mode === 'starmap') {
@@ -118,15 +118,7 @@ function runGame() {
   }
 
   function placeTitleShip() {
-    const ocean = game.system.bodies.find((b) => b.type === 'ocean') ?? game.system.bodies[0];
-    game.ship.x = ocean.x - 230;
-    game.ship.y = ocean.y + 120;
-    game.ship.angle = -0.35;
-    game.ship.vx = 0;
-    game.ship.vy = 0;
-    camera.x = ocean.x - 380;
-    camera.y = ocean.y;
-    camera.zoom = 1.05;
+    stageTitleScene(game, camera);
   }
 
   function newExpedition() {
@@ -291,13 +283,12 @@ function runGame() {
 
     if (state.mode === 'title') {
       game.system.time += dt;
-      for (const body of game.system.bodies) body.phase += 0;
       placeTitleShip();
       game.ship.thrusting = true;
     }
     if (state.mode === 'warp') {
       if (updateWarp(game, dt)) {
-        state.mode = game.expedition.outcome ? 'flight' : 'flight';
+        state.mode = 'flight';
         snapCamera(camera, game.ship);
         if (game.expedition.outcome) endExpedition();
       } else if (game.warp && game.warp.arrived) snapCamera(camera, game.ship);
@@ -313,7 +304,6 @@ function runGame() {
     if (state.mode !== 'title') updateCamera(camera, game.ship, dt, game.shake, fx);
 
     for (const name of game.sfx.splice(0, game.sfx.length)) sound.play(name);
-    const controls = input.controls();
     sound.update(dt, {
       thrust: state.mode === 'flight' && game.ship.thrusting,
       boost: game.ship.boosting,
@@ -321,11 +311,11 @@ function runGame() {
       scanning: state.mode === 'flight' && game.scanner.holding,
       scanProgress: game.scanner.progress,
     });
-    void controls;
     state.game = game;
     render(state);
   }
 
+  if (params.has('debug')) window.__farwake = state;
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && state.mode === 'flight') state.mode = 'paused';

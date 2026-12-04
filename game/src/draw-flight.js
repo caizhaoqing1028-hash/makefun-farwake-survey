@@ -3,7 +3,7 @@
 // beam, target brackets and readings), particles, the ship, and arrows to worlds off screen.
 import { COLORS, FONT, VIEW } from './config.js';
 import { onScreen, worldToScreen } from './camera.js';
-import { drawHazards, drawOrbits, drawSky, drawStar } from './draw-space.js';
+import { drawHazards, drawOrbits, drawSky, drawStar, drawStarlightFromEdge } from './draw-space.js';
 import { drawPlanet } from './draw-planets.js';
 import { drawAnomaly, drawRelic, drawSignalSource, drawStation, drawWreck } from './draw-sites.js';
 import { drawParticles, drawShip, drawTrajectory, drawWake } from './draw-ship.js';
@@ -187,8 +187,14 @@ function drawOffscreenMarkers(ctx, game, camera, screenOf) {
     const tx = Math.cos(a);
     const ty = Math.sin(a);
     const s = Math.min(tx > 0 ? (box.right - cx) / tx : tx < 0 ? (box.left - cx) / tx : Infinity, ty > 0 ? (box.bottom - cy) / ty : ty < 0 ? (box.top - cy) / ty : Infinity);
-    const mx = cx + tx * s;
-    const my = cy + ty * s;
+    let mx = cx + tx * s;
+    let my = cy + ty * s;
+    // Keep clear of the resource panel (top left) and the system chart (bottom left).
+    if (mx < 360 && my < 236) {
+      if (tx < 0) my = Math.max(my, 236);
+      else mx = Math.max(mx, 360);
+    }
+    if (mx < 230 && my > 500) mx = 230;
     if (used.some((u) => Math.abs(u.x - mx) < 120 && Math.abs(u.y - my) < 30)) continue;
     used.push({ x: mx, y: my });
     const color = body.kind === 'station' ? COLORS.amber : body.kind === 'signal' ? COLORS.cyan : 'rgba(217, 232, 245, 0.85)';
@@ -199,18 +205,33 @@ function drawOffscreenMarkers(ctx, game, camera, screenOf) {
     ctx.lineTo(mx + ty * 7, my - tx * 7);
     ctx.closePath();
     ctx.fill();
-    const dist = Math.round(Math.hypot(body.x - ship.x, body.y - ship.y) / 10);
-    ctx.font = `600 12px ${FONT.ui}`;
+    const dist = Math.round(Math.hypot(body.x - ship.x, body.y - ship.y) / 100) / 10;
+    ctx.font = `600 13px ${FONT.ui}`;
     ctx.textAlign = 'center';
-    ctx.fillText(`${body.name.toUpperCase()} ${dist}`, mx - tx * 34, my - ty * 22 + 4);
+    ctx.fillText(`${body.name.toUpperCase()} · ${dist.toFixed(1)} Gm`, mx - tx * 40, my - ty * 22 + 4);
   }
   ctx.restore();
 }
 
+/** The scanner's reach: a faint dashed ring round the ship, brighter while it is working. */
+function drawScannerRange(ctx, camera, ship, scanner, time) {
+  const p = worldToScreen(camera, ship.x, ship.y);
+  ctx.save();
+  ctx.setLineDash([3, 9]);
+  ctx.lineDashOffset = -time * 12;
+  ctx.strokeStyle = scanner.holding ? 'rgba(79, 227, 255, 0.4)' : 'rgba(79, 227, 255, 0.16)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, ship.scanRange * camera.zoom, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** Paint the whole flight scene (no HUD). `plan` is the predicted path from planTrajectory. */
-export function drawFlightScene(ctx, game, camera, view, time, plan) {
+export function drawFlightScene(ctx, game, camera, view, time, plan, quiet = false) {
   const { system } = game;
   drawSky(ctx, view.starfield, view.nebula, camera.x, camera.y);
+  drawStarlightFromEdge(ctx, system, camera);
   drawOrbits(ctx, system, camera);
   drawHazards(ctx, system, camera, time);
   drawStar(ctx, system, camera, time);
@@ -221,11 +242,14 @@ export function drawFlightScene(ctx, game, camera, view, time, plan) {
   for (const body of order) placed.set(body.id, drawBody(ctx, body, camera, time, game.scanner, decoded));
   for (const body of order) {
     const p = placed.get(body.id);
-    if (p.visible) drawBodyTag(ctx, body, p, game.scanner.targetId === body.id && game.scanner.progress > 0);
+    if (p.visible && !quiet) drawBodyTag(ctx, body, p, game.scanner.targetId === body.id && game.scanner.progress > 0);
   }
-  drawWake(ctx, camera, game.trail, game.ship);
-  if (plan) drawTrajectory(ctx, camera, plan, time);
-  drawOffscreenMarkers(ctx, game, camera, screenOf);
+  if (!quiet) {
+    drawScannerRange(ctx, camera, game.ship, game.scanner, time);
+    drawWake(ctx, camera, game.trail, game.ship);
+    if (plan) drawTrajectory(ctx, camera, plan, time);
+    drawOffscreenMarkers(ctx, game, camera, screenOf);
+  }
   drawScan(ctx, game, camera, time, screenOf);
   drawParticles(ctx, camera, game.particles);
   drawShip(ctx, camera, game.ship, time);

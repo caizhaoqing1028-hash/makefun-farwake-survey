@@ -2,6 +2,7 @@
 // (burns, gravity, hazards, scanning, the clock), the context key E (dock and upload, harvest
 // ice, skim a gas giant, salvage a wreck), jumping down a lane and the discovery card.
 import { ACTIONS, EXPEDITION } from './config.js';
+import { discoveryValue } from './discoveries.js';
 import { createRng, hashSeed } from './rng.js';
 import { generateCluster, knownLanesFrom, otherEnd } from './cluster-gen.js';
 import { bodyPositionAt, generateSystem, updateBodyPositions } from './system-gen.js';
@@ -213,9 +214,22 @@ export function updateFlight(game, controls, dt) {
     spawnBurst(game.particles, scan.card.body.x, scan.card.body.y, game.rng, 60, 'discovery', 220);
     game.card = scan.card;
     game.sfx.push('discovery');
+    awardFullSurvey(game);
   }
   checkExpeditionEnd(expedition, ship);
   return scan.card;
+}
+
+/** Every world and site in a system surveyed: a bonus of a quarter of all it was worth. */
+function awardFullSurvey(game) {
+  const { system, expedition } = game;
+  const all = system.bodies.filter((b) => b.kind !== 'station');
+  if (system.fullySurveyed || all.some((b) => !b.scanned)) return;
+  system.fullySurveyed = true;
+  const bonus = Math.round(all.reduce((sum, b) => sum + discoveryValue(b, system), 0) * ACTIONS.fullSurveyBonus);
+  expedition.dataCargo += bonus;
+  logEvent(game.log, currentDay(expedition), `${system.name} fully surveyed`, `+${bonus} data bonus`, 'data');
+  game.card.rewards.push({ text: `SYSTEM FULLY SURVEYED: +${bonus} BONUS`, tone: 'reveal' });
 }
 
 /** Keep (one of) the anomaly's upgrades. */

@@ -20,7 +20,10 @@ export function updateCamera(camera, ship, dt, shake, rng) {
   const k = 1 - Math.pow(0.02, dt);
   camera.x += (lookX - camera.x) * k;
   camera.y += (lookY - camera.y) * k;
-  camera.zoom += (camera.targetZoom - camera.zoom) * (1 - Math.pow(0.001, dt));
+  // Pull back as the ship speeds up, so there is room to see what is coming.
+  const speed = Math.hypot(ship.vx, ship.vy);
+  const want = camera.targetZoom / (1 + Math.max(0, speed - 120) / 700);
+  camera.zoom += (want - camera.zoom) * (1 - Math.pow(0.05, dt));
   camera.shakeX = shake > 0 ? rng.range(-1, 1) * shake * 14 : 0;
   camera.shakeY = shake > 0 ? rng.range(-1, 1) * shake * 14 : 0;
 }

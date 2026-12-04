@@ -160,6 +160,29 @@ export function drawStar(ctx, system, camera, time) {
   ctx.restore();
 }
 
+/** When the star is off screen, its light still pours in from the edge it lies beyond. */
+export function drawStarlightFromEdge(ctx, system, camera) {
+  const p = worldToScreen(camera, 0, 0);
+  const margin = system.starRadius * camera.zoom * 2;
+  if (p.x > -margin && p.x < VIEW.width + margin && p.y > -margin && p.y < VIEW.height + margin) return;
+  const cx = VIEW.width / 2;
+  const cy = VIEW.height / 2;
+  const a = Math.atan2(p.y - cy, p.x - cx);
+  const ex = cx + Math.cos(a) * VIEW.width * 0.62;
+  const ey = cy + Math.sin(a) * VIEW.height * 0.75;
+  const far = Math.hypot(p.x - cx, p.y - cy);
+  const strength = Math.max(0.12, Math.min(0.42, 900 / far));
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, VIEW.width * 0.75);
+  g.addColorStop(0, withAlpha(system.star.glow, strength));
+  g.addColorStop(0.35, withAlpha(system.star.glow, strength * 0.3));
+  g.addColorStop(1, withAlpha(system.star.glow, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  ctx.restore();
+}
+
 /** Faint orbit circles for each world and moon. */
 export function drawOrbits(ctx, system, camera) {
   ctx.save();

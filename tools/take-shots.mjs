@@ -3,7 +3,7 @@
 // save a JPEG under screenshots/ (quality stepped down until it is within 256 KiB). Prints any
 // console error the page raised. Node 22+, standard library only (the built-in WebSocket).
 //
-//   node tools/take-shots.mjs [--chrome PATH] [--only NAME] [--out DIR]
+//   node tools/take-shots.mjs [--chrome PATH] [--only NAME] [--out DIR] [--list shots.json]
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -70,7 +70,7 @@ function connect(url) {
   };
 }
 
-const shots = JSON.parse(readFileSync(join(root, 'shots.json'), 'utf8')).filter((s) => !only || s.name.includes(only));
+const shots = JSON.parse(readFileSync(opt('--list', join(root, 'shots.json')), 'utf8')).filter((s) => !only || s.name.includes(only));
 mkdirSync(outDir, { recursive: true });
 
 const server = spawn(process.execPath, [join(root, 'serve.ts'), '--port', String(SERVE_PORT)], { stdio: 'ignore' });
