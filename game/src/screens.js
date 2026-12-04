@@ -18,7 +18,7 @@ const CONTROLS = [
   ['E', 'Dock · harvest · skim · salvage'],
   ['M', 'Star map and jumps'],
   ['WHEEL', 'Zoom'],
-  ['P / ESC', 'Pause · N: sound'],
+  ['P · H · ESC', 'Pause, help · N: sound'],
 ];
 
 function drawControls(ctx, x, y, columns = 1) {

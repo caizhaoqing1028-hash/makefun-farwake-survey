@@ -179,7 +179,7 @@ function runGame() {
             state.selectedId = game.starmapPing >= 0 ? game.starmapPing : -1;
             game.tutorial.mapped = true;
             sound.play('click');
-          } else if (code === 'KeyP' || code === 'Escape') state.mode = 'paused';
+          } else if (code === 'KeyP' || code === 'Escape' || code === 'KeyH') state.mode = 'paused';
           else if (code === 'KeyE') {
             if (useContextAction(game)) announce('Action done.');
           } else if (code === 'KeyR' && isStranded(game)) {
@@ -233,7 +233,7 @@ function runGame() {
         }
         break;
       case 'paused':
-        if (presses.some((c) => c === 'KeyP' || c === 'Escape' || c === 'Space')) state.mode = 'flight';
+        if (presses.some((c) => c === 'KeyP' || c === 'Escape' || c === 'KeyH' || c === 'Space')) state.mode = 'flight';
         break;
       case 'report':
         if (presses.some((c) => c === 'Space' || c === 'Enter') && state.reportAge > 1) {
