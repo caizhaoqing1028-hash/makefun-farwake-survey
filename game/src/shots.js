@@ -34,8 +34,9 @@ function surveyBody(game, body, keepCard = false) {
   for (let i = 0; i < 1200 && !game.card; i += 1) updateFlight(game, { ...IDLE, scan: true }, STEP);
   if (!game.card) return null;
   const card = game.card;
+  if (keepCard) return card;
   if (card.choices) chooseUpgrade(game, 0);
-  if (!keepCard) dismissCard(game);
+  dismissCard(game);
   return card;
 }
 
@@ -195,6 +196,18 @@ function stageDiscovery(game, camera) {
   return { mode: 'card', cardAge: 2, logGlow: 1, card };
 }
 
+/** An anomaly's card: three upgrades, one to keep. */
+function stageAnomaly(game, camera) {
+  surveySystem(game, 2);
+  uploadHere(game);
+  const target = game.cluster.systems.find((s) => s.depth === 1 && s.specials.includes('anomaly'));
+  travel(game, target.id, (g) => surveySystem(g, 2, (b) => b.kind === 'anomaly'));
+  const anomaly = game.system.bodies.find((b) => b.kind === 'anomaly');
+  const card = surveyBody(game, anomaly, true);
+  snapCamera(camera, game.ship);
+  return { mode: 'card', cardAge: 2, logGlow: 1, card };
+}
+
 /** The end of a winning run: decoded, home by the fold lane, uploaded, rated. */
 function stageReport(game, camera) {
   const { hidden } = openingRun(game);
@@ -233,7 +246,7 @@ export function stageTitleScene(game, camera) {
   return { mode: 'title' };
 }
 
-const SCENES = { title: stageTitleScene, flight: stageFlight, starmap: stageStarmap, discovery: stageDiscovery, report: stageReport };
+const SCENES = { title: stageTitleScene, anomaly: stageAnomaly, flight: stageFlight, starmap: stageStarmap, discovery: stageDiscovery, report: stageReport };
 
 /** Build the named scene for `seed`; returns the state main.js renders. */
 export function stageShot(name, seed) {

@@ -37,7 +37,8 @@ export const PHYSICS = {
   softening: 30,
   trajectorySeconds: 7,
   trajectoryStep: 1 / 20,
-  impactDamagePerSpeed: 0.09,
+  impactDamagePerSpeed: 0.12,
+  safeImpactSpeed: 45,
   bounce: 0.45,
 };
 
@@ -82,10 +83,10 @@ export const HIDDEN_MULTIPLIER = 3.5;
 
 /** Final ratings by data uploaded. */
 export const RATINGS = [
-  { min: 6000, grade: 'S', title: 'LEGENDARY SURVEY' },
-  { min: 3800, grade: 'A', title: 'MASTER CARTOGRAPHER' },
-  { min: 2200, grade: 'B', title: 'DEEP SURVEYOR' },
-  { min: 1000, grade: 'C', title: 'FIELD SURVEYOR' },
+  { min: 8000, grade: 'S', title: 'LEGENDARY SURVEY' },
+  { min: 5000, grade: 'A', title: 'MASTER CARTOGRAPHER' },
+  { min: 3000, grade: 'B', title: 'DEEP SURVEYOR' },
+  { min: 1500, grade: 'C', title: 'FIELD SURVEYOR' },
   { min: 0, grade: 'D', title: 'CADET' },
 ];
 

@@ -102,7 +102,7 @@ export function drawDiscoveryCard(ctx, card, time, age, decoded) {
   if (card.choices) {
     ctx.fillStyle = COLORS.violet;
     ctx.font = `700 18px ${FONT.ui}`;
-    ctx.fillText(`+${card.value} SURVEY DATA · CHOOSE ONE UPGRADE:`, tx, ry + 6);
+    ctx.fillText(`+${card.value} DATA · CHOOSE ONE UPGRADE`, tx, ry + 6);
     card.choices.forEach((choice, i) => {
       const r = choiceRect(i);
       const chosen = card.chosen === i;

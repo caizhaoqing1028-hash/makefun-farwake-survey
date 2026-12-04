@@ -5,6 +5,8 @@ import { bodyPositionAt } from './system-gen.js';
 import { damageHull, spendBurnFuel } from './ship.js';
 
 const EDGE_PULL = 70;
+/** Hull a graze of the star costs. */
+const STAR_HIT = 22;
 
 /** Gravitational acceleration at (x, y) at system time t, from the star and every world. */
 export function applyGravity(system, x, y, t, positions) {
@@ -37,14 +39,16 @@ function resolveCollisions(ship, system) {
   const starR = system.starRadius + SHIP.radius;
   const d = Math.hypot(ship.x, ship.y);
   if (d < starR) {
+    // Grazing the star: a fixed, heavy toll, and the flare throws the ship clear of the well
+    // (fast enough to climb out), so a mistake costs hull but never traps the ship.
     const nx = ship.x / (d || 1);
     const ny = ship.y / (d || 1);
-    const speed = Math.hypot(ship.vx, ship.vy);
+    const escape = Math.sqrt((2 * system.starGM) / starR) * 0.75;
     ship.x = nx * starR;
     ship.y = ny * starR;
-    ship.vx = nx * Math.max(120, speed * 0.6);
-    ship.vy = ny * Math.max(120, speed * 0.6);
-    return { body: 'star', speed: Math.max(speed, 200) };
+    ship.vx = nx * escape;
+    ship.vy = ny * escape;
+    return { body: 'star', speed: escape };
   }
   for (const body of system.bodies) {
     if (body.kind !== 'planet' && body.kind !== 'moon') continue;
@@ -58,9 +62,11 @@ function resolveCollisions(ship, system) {
     const vn = ship.vx * nx + ship.vy * ny;
     ship.x = body.x + nx * min;
     ship.y = body.y + ny * min;
+    // A soft touch just slides along the surface; a real impact bounces.
+    const bounce = -vn > PHYSICS.safeImpactSpeed ? PHYSICS.bounce : 0;
     if (vn < 0) {
-      ship.vx -= (1 + PHYSICS.bounce) * vn * nx;
-      ship.vy -= (1 + PHYSICS.bounce) * vn * ny;
+      ship.vx -= (1 + bounce) * vn * nx;
+      ship.vy -= (1 + bounce) * vn * ny;
     }
     return { body, speed: Math.abs(vn) };
   }
@@ -118,7 +124,10 @@ export function stepFlight(ship, system, controls, dt) {
   ship.y += ship.vy * dt;
 
   const impact = resolveCollisions(ship, system);
-  if (impact) damageHull(ship, impact.speed * PHYSICS.impactDamagePerSpeed);
+  if (impact) {
+    impact.damage = impact.body === 'star' ? STAR_HIT : Math.max(0, impact.speed - PHYSICS.safeImpactSpeed) * PHYSICS.impactDamagePerSpeed;
+    damageHull(ship, impact.damage);
+  }
   const hazard = hazardAt(system, ship.x, ship.y);
   ship.hazardName = hazard ? hazard.name : null;
   if (hazard) damageHull(ship, hazard.dps * dt);

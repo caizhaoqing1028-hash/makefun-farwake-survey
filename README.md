@@ -1,0 +1,72 @@
+# Farwake Survey
+
+A space exploration game for the desktop browser. You fly the survey ship **Kestrel-9** out of
+Wake Station into the Farwake Cluster, a cluster no one has charted, where something deep inside
+keeps repeating a signal. You have **40 days** and one tank.
+
+- **Fly** with real momentum: thrust, turn, brake, boost. Stars and worlds pull on the ship; the
+  dotted line ahead shows where you will coast, and warns of an impact.
+- **Scan** worlds and sites by holding Space in scanner range: rings go out, four readings light
+  up, and a discovery card shows what you found and what it is worth.
+- **Discoveries change your next move**: ice to harvest for fuel, gas giants to skim (fuel in,
+  hull out), wrecks to salvage, anomalies that upgrade the ship (choose one of three), relics that
+  reveal a hidden system or a shortcut lane on the star map, and the Lattice, the signal's source.
+- **Routes are decisions**: every jump lane costs fuel and days; deeper systems multiply the data
+  each scan earns (x1 at home to x4 at the signal, x3.5 in the hidden system); surveying every body
+  in a system pays a 25% bonus.
+- **Data is only safe once uploaded** at a relay station. Lose the hull, run dry or hit day 40 and
+  whatever is still in the ship's memory is lost. Decode the signal and upload it to win.
+
+Everything is drawn in code on a 2D canvas (planets from seeded 3D noise, the ship, the stations)
+and every sound is synthesised with WebAudio. No images, audio files, fonts or libraries.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| W / ↑ | Thrust |
+| A D / ← → | Turn |
+| S / ↓ | Brake |
+| Shift | Boost (burns more fuel) |
+| Space / right mouse | Hold to scan |
+| Left click | Lock a scan target |
+| E | Dock (upload, refuel, repair) · harvest ice · hold to skim a gas giant · salvage |
+| M | Star map and jumps (the clock stops while you plan) |
+| Mouse wheel | Zoom |
+| P / Esc | Pause · N: sound on/off |
+
+## Run it
+
+```
+node serve.ts            # serves game/ on http://localhost:8080
+```
+
+`?seed=N` fixes the cluster. `?shot=flight|starmap|discovery|report` stages a screenshot scene by
+playing a real expedition forward with the game's own rules; `node tools/take-shots.mjs` renders
+the four scenes in shots.json with headless Chrome into screenshots/.
+
+## Layout
+
+```
+game/index.html, styles.css     the page: one canvas
+game/src/main.js                boot, loop, screens
+game/src/game.js                the expedition object and its rules (flight step, E actions, jumps)
+game/src/cluster-gen.js         the cluster: systems by depth, lanes and their costs, the secrets
+game/src/system-gen.js          one system: star, worlds, moons, sites; orbits over time
+game/src/flight-physics.js      thrust, gravity, collisions, hazards, trajectory prediction
+game/src/ship.js                fuel, hull, upgrades
+game/src/scanner.js             targets, scan progress, rings, readings
+game/src/discoveries.js         what each find is, is worth and changes
+game/src/survey-log.js          the log of finds and events
+game/src/expedition.js          days, data upload, endings, score and rating
+game/src/starmap.js             the star map view and jump planning
+game/src/draw-*.js, hud.js,     drawing: sky, star, planets, sites, ship, flight scene,
+  discovery-card.js, screens.js   instruments, discovery card, title, warp, report
+game/src/sound.js               WebAudio synthesis
+game/src/input.js, camera.js,   keyboard and mouse, the camera, sparks,
+  particles.js, rng.js, names.js  seeded randomness and noise, invented names
+game/src/shots.js               ?shot= screenshot scenes
+main.ts                         hands the entry in (copies game/ and screenshots/, writes dossier.json)
+```
+
+MIT licensed.

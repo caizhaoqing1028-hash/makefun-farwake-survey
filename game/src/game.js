@@ -182,7 +182,7 @@ export function updateFlight(game, controls, dt) {
     spawnExhaust(game.particles, ship, game.rng, ship.boosting);
   }
   if (ship.braking && game.rng.chance(0.5)) spawnBrakePuff(game.particles, ship, game.rng);
-  if (result.impact) {
+  if (result.impact && result.impact.damage > 0) {
     game.shake = Math.min(1, game.shake + result.impact.speed / 220);
     spawnBurst(game.particles, ship.x, ship.y, game.rng, 18, 'spark', 140);
     game.sfx.push('impact');
