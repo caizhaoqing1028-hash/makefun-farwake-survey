@@ -1,0 +1,232 @@
+// The flight view as one picture, back to front: sky and nebula, orbits and hazards, the star,
+// every world and site with its name tag, the ship's wake and predicted path, the scan (rings,
+// beam, target brackets and readings), particles, the ship, and arrows to worlds off screen.
+import { COLORS, FONT, VIEW } from './config.js';
+import { onScreen, worldToScreen } from './camera.js';
+import { drawHazards, drawOrbits, drawSky, drawStar } from './draw-space.js';
+import { drawPlanet } from './draw-planets.js';
+import { drawAnomaly, drawRelic, drawSignalSource, drawStation, drawWreck } from './draw-sites.js';
+import { drawParticles, drawShip, drawTrajectory, drawWake } from './draw-ship.js';
+import { readingsShown } from './scanner.js';
+import { discoveryInfo } from './discoveries.js';
+
+const KIND_TAG = { station: 'RELAY', relic: 'RELIC', anomaly: 'ANOMALY', wreck: 'WRECK', signal: 'SIGNAL' };
+
+/** Draw one world or site at its place; returns its screen position and radius. */
+function drawBody(ctx, body, camera, time, scanner, decoded) {
+  const p = worldToScreen(camera, body.x, body.y);
+  const r = Math.max(body.kind === 'moon' ? 3 : 5, body.radius * camera.zoom);
+  if (!onScreen(p.x, p.y, r * 3)) return { ...p, r, visible: false };
+  const glow = scanner.targetId === body.id ? 0.6 + 0.4 * Math.sin(time * 8) : 0;
+  if (body.kind === 'planet' || body.kind === 'moon') drawPlanet(ctx, body, p.x, p.y, r, Math.atan2(-body.y, -body.x), glow);
+  else if (body.kind === 'station') drawStation(ctx, p.x, p.y, r, time);
+  else if (body.kind === 'relic') drawRelic(ctx, p.x, p.y, r, time, body.scanned);
+  else if (body.kind === 'anomaly') drawAnomaly(ctx, p.x, p.y, r, time);
+  else if (body.kind === 'wreck') drawWreck(ctx, p.x, p.y, r, time);
+  else if (body.kind === 'signal') drawSignalSource(ctx, p.x, p.y, r, time, decoded);
+  return { ...p, r, visible: true };
+}
+
+/** Name tag under a world: name, and SURVEYED or a ? until scanned. */
+function drawBodyTag(ctx, body, p, scanning) {
+  if (body.kind === 'moon' && p.r < 7 && !body.scanned) return;
+  const y = p.y + p.r * (body.rings ? 1.05 : 1) + (scanning ? 50 : 20);
+  ctx.textAlign = 'center';
+  ctx.font = `600 ${body.kind === 'moon' ? 13 : 15}px ${FONT.ui}`;
+  ctx.fillStyle = 'rgba(3, 6, 12, 0.7)';
+  const label = body.name.toUpperCase();
+  const w = ctx.measureText(label).width + 12;
+  ctx.fillRect(p.x - w / 2, y - 14, w, 19);
+  ctx.fillStyle = body.kind === 'station' ? COLORS.amber : body.scanned ? COLORS.text : '#aab9c8';
+  ctx.fillText(label, p.x, y);
+  ctx.font = `600 12px ${FONT.ui}`;
+  let tag;
+  if (body.kind === 'station') tag = { text: 'RELAY · UPLOAD DATA', color: COLORS.amber };
+  else if (body.scanned) tag = { text: `✓ ${discoveryInfo(body).label}`, color: COLORS.cyan };
+  else tag = { text: KIND_TAG[body.kind] ? `? ${KIND_TAG[body.kind]}` : '? UNSURVEYED', color: COLORS.amber };
+  ctx.fillStyle = tag.color;
+  ctx.fillText(tag.text, p.x, y + 15);
+}
+
+/** The scan: rings out from the ship, a beam, brackets and progress on the target, and readings. */
+function drawScan(ctx, game, camera, time, screenOf) {
+  const { scanner, ship, system } = game;
+  const shipP = worldToScreen(camera, ship.x, ship.y);
+  ctx.save();
+  for (const wave of scanner.waves) {
+    const r = wave.r * camera.zoom;
+    const fade = 1 - wave.r / wave.max;
+    ctx.strokeStyle = `rgba(79, 227, 255, ${0.15 * fade})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(shipP.x, shipP.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    const target = system.bodies[wave.targetId];
+    if (target) {
+      const tp = screenOf(target);
+      const a = Math.atan2(tp.y - shipP.y, tp.x - shipP.x);
+      ctx.strokeStyle = `rgba(79, 227, 255, ${0.85 * fade})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(shipP.x, shipP.y, r, a - 0.42, a + 0.42);
+      ctx.stroke();
+    }
+  }
+  const target = system.bodies[scanner.targetId];
+  if (target && scanner.progress > 0) {
+    const tp = screenOf(target);
+    const rr = tp.r + 16;
+    ctx.setLineDash([6, 6]);
+    ctx.lineDashOffset = -time * 40;
+    ctx.strokeStyle = 'rgba(79, 227, 255, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(shipP.x, shipP.y);
+    ctx.lineTo(tp.x, tp.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(79, 227, 255, 0.25)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(tp.x, tp.y, rr, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = COLORS.cyan;
+    ctx.beginPath();
+    ctx.arc(tp.x, tp.y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * scanner.progress);
+    ctx.stroke();
+    drawBrackets(ctx, tp.x, tp.y, rr + 12, time);
+    drawReadings(ctx, scanner, target, tp, rr, shipP);
+  } else {
+    const locked = system.bodies[scanner.lockId];
+    if (locked) {
+      const tp = screenOf(locked);
+      drawBrackets(ctx, tp.x, tp.y, tp.r + 22, time, COLORS.amber);
+    }
+  }
+  ctx.restore();
+}
+
+function drawBrackets(ctx, x, y, r, time, color = COLORS.cyan) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.5;
+  const len = Math.min(18, r * 0.5);
+  for (let i = 0; i < 4; i += 1) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4 + time * 0.6;
+    const cx = x + Math.cos(a) * r;
+    const cy = y + Math.sin(a) * r;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a + Math.PI / 2) * len, cy + Math.sin(a + Math.PI / 2) * len);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(a - Math.PI / 2) * len, cy + Math.sin(a - Math.PI / 2) * len);
+    ctx.stroke();
+  }
+}
+
+function drawReadings(ctx, scanner, target, tp, rr, shipP) {
+  const w = 270;
+  const h = 150;
+  // Beside the target but clear of the ship: try right, left, above, below.
+  const spots = [
+    { x: tp.x + rr + 34, y: tp.y - h / 2 - 30 },
+    { x: tp.x - rr - 34 - w, y: tp.y - h / 2 - 30 },
+    { x: tp.x - w / 2, y: tp.y - rr - 40 - h },
+    { x: tp.x - w / 2, y: tp.y + rr + 60 },
+    { x: tp.x - rr - w, y: tp.y - rr - h },
+    { x: tp.x + rr, y: tp.y - rr - h },
+    { x: tp.x - rr - w, y: tp.y + rr },
+  ];
+  const clearOfShip = (p) => !(shipP.x > p.x - 50 && shipP.x < p.x + w + 50 && shipP.y > p.y - 50 && shipP.y < p.y + h + 50);
+  const inView = (p) => p.x >= 12 && p.x + w <= 940 && p.y >= 104 && p.y + h <= VIEW.height - 70;
+  const spot = spots.find((p) => inView(p) && clearOfShip(p)) ?? spots.find(inView) ?? spots[0];
+  const x = Math.min(940 - w, Math.max(12, spot.x));
+  const y = Math.min(VIEW.height - h - 70, Math.max(104, spot.y));
+  ctx.fillStyle = 'rgba(4, 18, 30, 0.84)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = COLORS.cyan;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = COLORS.cyan;
+  ctx.font = `700 16px ${FONT.ui}`;
+  ctx.fillText(`SCANNING ${target.name.toUpperCase()}`, x + 12, y + 24);
+  ctx.textAlign = 'right';
+  ctx.font = `700 18px ${FONT.mono}`;
+  ctx.fillText(`${Math.floor(scanner.progress * 100)}%`, x + w - 12, y + 24);
+  ctx.fillStyle = 'rgba(79, 227, 255, 0.2)';
+  ctx.fillRect(x + 12, y + 33, w - 24, 5);
+  ctx.fillStyle = COLORS.cyan;
+  ctx.fillRect(x + 12, y + 33, (w - 24) * scanner.progress, 5);
+  const shown = readingsShown(scanner);
+  scanner.readings.forEach((reading, i) => {
+    const ly = y + 62 + i * 23;
+    ctx.textAlign = 'left';
+    ctx.font = `600 14px ${FONT.ui}`;
+    ctx.fillStyle = i < shown ? COLORS.dim : 'rgba(127, 151, 173, 0.45)';
+    ctx.fillText(reading.name, x + 12, ly);
+    ctx.textAlign = 'right';
+    ctx.font = `700 15px ${FONT.mono}`;
+    ctx.fillStyle = i < shown ? COLORS.text : 'rgba(127, 151, 173, 0.45)';
+    ctx.fillText(i < shown ? reading.value : '· · ·', x + w - 12, ly);
+  });
+}
+
+/** Arrows at the screen edge pointing to unsurveyed worlds and relays out of view. */
+function drawOffscreenMarkers(ctx, game, camera, screenOf) {
+  const { system, ship } = game;
+  const cx = 470;
+  const cy = VIEW.height / 2;
+  const box = { left: 30, right: 930, top: 160, bottom: VIEW.height - 100 };
+  ctx.save();
+  const used = [];
+  for (const body of system.bodies) {
+    if (body.scanned && body.kind !== 'station') continue;
+    if (body.kind === 'moon') continue;
+    const p = screenOf(body);
+    if (p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom) continue;
+    const a = Math.atan2(p.y - cy, p.x - cx);
+    const tx = Math.cos(a);
+    const ty = Math.sin(a);
+    const s = Math.min(tx > 0 ? (box.right - cx) / tx : tx < 0 ? (box.left - cx) / tx : Infinity, ty > 0 ? (box.bottom - cy) / ty : ty < 0 ? (box.top - cy) / ty : Infinity);
+    const mx = cx + tx * s;
+    const my = cy + ty * s;
+    if (used.some((u) => Math.abs(u.x - mx) < 120 && Math.abs(u.y - my) < 30)) continue;
+    used.push({ x: mx, y: my });
+    const color = body.kind === 'station' ? COLORS.amber : body.kind === 'signal' ? COLORS.cyan : 'rgba(217, 232, 245, 0.85)';
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(mx + tx * 12, my + ty * 12);
+    ctx.lineTo(mx - ty * 7, my + tx * 7);
+    ctx.lineTo(mx + ty * 7, my - tx * 7);
+    ctx.closePath();
+    ctx.fill();
+    const dist = Math.round(Math.hypot(body.x - ship.x, body.y - ship.y) / 10);
+    ctx.font = `600 12px ${FONT.ui}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`${body.name.toUpperCase()} ${dist}`, mx - tx * 34, my - ty * 22 + 4);
+  }
+  ctx.restore();
+}
+
+/** Paint the whole flight scene (no HUD). `plan` is the predicted path from planTrajectory. */
+export function drawFlightScene(ctx, game, camera, view, time, plan) {
+  const { system } = game;
+  drawSky(ctx, view.starfield, view.nebula, camera.x, camera.y);
+  drawOrbits(ctx, system, camera);
+  drawHazards(ctx, system, camera, time);
+  drawStar(ctx, system, camera, time);
+  const decoded = game.expedition.signalDecoded;
+  const placed = new Map();
+  const screenOf = (body) => placed.get(body.id) ?? { ...worldToScreen(camera, body.x, body.y), r: body.radius * camera.zoom };
+  const order = system.bodies.slice().sort((a, b) => (a.kind === 'moon') - (b.kind === 'moon'));
+  for (const body of order) placed.set(body.id, drawBody(ctx, body, camera, time, game.scanner, decoded));
+  for (const body of order) {
+    const p = placed.get(body.id);
+    if (p.visible) drawBodyTag(ctx, body, p, game.scanner.targetId === body.id && game.scanner.progress > 0);
+  }
+  drawWake(ctx, camera, game.trail, game.ship);
+  if (plan) drawTrajectory(ctx, camera, plan, time);
+  drawOffscreenMarkers(ctx, game, camera, screenOf);
+  drawScan(ctx, game, camera, time, screenOf);
+  drawParticles(ctx, camera, game.particles);
+  drawShip(ctx, camera, game.ship, time);
+}

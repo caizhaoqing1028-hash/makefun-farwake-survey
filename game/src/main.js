@@ -1,0 +1,342 @@
+// Boot, the one loop and the screens: title, flight, star map, discovery card, warp, pause and
+// the expedition report. Flight advances in fixed 1/60 s steps; everything is drawn at 1280x720
+// and scaled to fit the window. ?seed=N fixes the cluster; ?shot=NAME stages a screenshot scene
+// (see shots.js), paints it and sets window.__shotReady.
+import { STEP, VIEW } from './config.js';
+import { createRng, hashSeed } from './rng.js';
+import { createGame, beginJump, chooseUpgrade, dismissCard, getSystem, isStranded, jumpCheck, updateFlight, updateWarp, useContextAction, toast } from './game.js';
+import { callTow, finalScore, rateExpedition } from './expedition.js';
+import { createCamera, screenToWorld, snapCamera, updateCamera, zoomCamera } from './camera.js';
+import { createNebula, createStarfield, drawSky } from './draw-space.js';
+import { drawFlightScene } from './draw-flight.js';
+import { drawHud } from './hud.js';
+import { drawDiscoveryCard, choiceRect } from './discovery-card.js';
+import { drawStarmap, jumpButtonRect, systemAt } from './starmap.js';
+import { drawPauseScreen, drawReportScreen, drawTitleScreen, drawWarp } from './screens.js';
+import { planTrajectory } from './flight-physics.js';
+import { findScanTarget, lockTarget } from './scanner.js';
+import { createInput } from './input.js';
+import { createSound } from './sound.js';
+import { loadBest, saveBest } from './save.js';
+import { stageShot } from './shots.js';
+import { SHIP } from './config.js';
+
+const MAX_FRAME = 0.25;
+const params = new URLSearchParams(window.location.search);
+const shotName = params.get('shot');
+const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
+
+const canvas = document.getElementById('game');
+const status = document.getElementById('status');
+const ctx = canvas.getContext('2d');
+let box = { x: 0, y: 0, w: VIEW.width, h: VIEW.height };
+let dpr = 1;
+
+/** Fit the 16:9 picture inside the window, letterboxed. */
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const scale = Math.min(w / VIEW.width, h / VIEW.height);
+  box = { w: VIEW.width * scale, h: VIEW.height * scale, x: (w - VIEW.width * scale) / 2, y: (h - VIEW.height * scale) / 2 };
+}
+
+function beginPaint() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const s = (box.w / VIEW.width) * dpr;
+  ctx.setTransform(s, 0, 0, s, box.x * dpr, box.y * dpr);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, VIEW.width, VIEW.height);
+  ctx.clip();
+}
+
+const view = { starfield: null, nebula: null, nebulaFor: -1 };
+
+function ensureNebula(game) {
+  if (view.nebulaFor === game.system.id) return;
+  const info = game.cluster.systems[game.system.id];
+  view.nebula = createNebula(hashSeed(game.seed, 'nebula', info.id), info.hue);
+  view.nebulaFor = game.system.id;
+}
+
+/** Paint one frame of `state` ({ mode, game, camera, time, ... }). */
+function render(state) {
+  const { mode, game, camera, time } = state;
+  beginPaint();
+  ensureNebula(game);
+  const flying = mode === 'flight' || mode === 'card' || mode === 'paused';
+  const plan = flying && !state.hidePlan ? planTrajectory(game.ship, game.system) : null;
+  if (mode === 'starmap' || mode === 'report') drawSky(ctx, view.starfield, view.nebula, camera.x, camera.y);
+  else drawFlightScene(ctx, game, camera, view, time, plan);
+  if (mode === 'title') {
+    drawTitleScreen(ctx, time, state.best);
+  } else if (mode === 'starmap') {
+    drawStarmap(ctx, game, time, state.selectedId, state.hoverId);
+  } else if (mode === 'report') {
+    drawReportScreen(ctx, game, time, state.best);
+  } else {
+    const target = findScanTarget(game.scanner, game.ship, game.system);
+    drawHud(ctx, game, time, target, state.logGlow ?? 0);
+    if (mode === 'card' && game.card) drawDiscoveryCard(ctx, game.card, time, state.cardAge ?? 1, game.expedition.signalDecoded);
+    if (mode === 'warp' && game.warp) drawWarp(ctx, game.warp, game.cluster.systems[game.warp.to].name, createRng(hashSeed('warp', Math.floor(time * 30))));
+    if (mode === 'paused') drawPauseScreen(ctx);
+  }
+  ctx.restore();
+}
+
+function runShot(name) {
+  const state = stageShot(name, Number.isInteger(seedParam) ? seedParam : 7);
+  let painted = 0;
+  function paint() {
+    render(state);
+    painted += 1;
+    if (painted < 2) requestAnimationFrame(paint);
+    else window.__shotReady = true;
+  }
+  requestAnimationFrame(paint);
+}
+
+function runGame() {
+  const input = createInput(canvas, () => box);
+  const sound = createSound();
+  let seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 1e9);
+  let game = createGame(seed);
+  const camera = createCamera();
+  const state = { mode: 'title', game, camera, time: 0, best: loadBest(), selectedId: -1, hoverId: -1, cardAge: 0, logGlow: 0 };
+  let accumulator = 0;
+  let last = performance.now();
+  let lowFuelWarned = false;
+  const fx = createRng(hashSeed(seed, 'fx'));
+
+  function announce(message) {
+    status.textContent = message;
+  }
+
+  function placeTitleShip() {
+    const ocean = game.system.bodies.find((b) => b.type === 'ocean') ?? game.system.bodies[0];
+    game.ship.x = ocean.x - 230;
+    game.ship.y = ocean.y + 120;
+    game.ship.angle = -0.35;
+    game.ship.vx = 0;
+    game.ship.vy = 0;
+    camera.x = ocean.x - 380;
+    camera.y = ocean.y;
+    camera.zoom = 1.05;
+  }
+
+  function newExpedition() {
+    seed = Math.floor(Math.random() * 1e9);
+    game = createGame(seed);
+    state.game = game;
+    state.selectedId = -1;
+    lowFuelWarned = false;
+    camera.targetZoom = 0.8;
+    snapCamera(camera, game.ship);
+  }
+
+  function endExpedition() {
+    state.mode = 'report';
+    const score = finalScore(game.expedition);
+    state.best = saveBest(state.best, score, rateExpedition(score).grade);
+    announce(`Expedition over. Score ${score}.`);
+  }
+
+  function launch() {
+    state.mode = 'flight';
+    camera.zoom = 0.8;
+    camera.targetZoom = 0.8;
+    snapCamera(camera, game.ship);
+    // The title flew the ship around for show; start the real run fresh.
+    game = createGame(seed);
+    state.game = game;
+    snapCamera(camera, game.ship);
+    announce('Launched from Wake Station.');
+  }
+
+  function tryJump(id) {
+    if (beginJump(game, id)) {
+      state.mode = 'warp';
+      state.selectedId = -1;
+      sound.play('jump');
+      announce(`Jumping to ${game.cluster.systems[id].name}.`);
+    } else {
+      sound.play('deny');
+    }
+  }
+
+  function handlePresses() {
+    const presses = input.takePresses();
+    const clicks = input.takeClicks();
+    if (presses.length > 0) sound.unlock();
+    for (const code of presses) {
+      if (code === 'KeyN') toast(game, sound.toggleMute() ? 'SOUND OFF' : 'SOUND ON');
+    }
+    switch (state.mode) {
+      case 'title':
+        if (presses.some((c) => c === 'Space' || c === 'Enter' || c === 'Mouse')) launch();
+        break;
+      case 'flight':
+        for (const code of presses) {
+          if (code === 'KeyM') {
+            state.mode = 'starmap';
+            state.selectedId = game.starmapPing >= 0 ? game.starmapPing : -1;
+            game.tutorial.mapped = true;
+            sound.play('click');
+          } else if (code === 'KeyP' || code === 'Escape') state.mode = 'paused';
+          else if (code === 'KeyE') {
+            if (useContextAction(game)) announce('Action done.');
+          } else if (code === 'KeyR' && isStranded(game)) {
+            callTow(game.expedition);
+            endExpedition();
+          }
+        }
+        for (const click of clicks) {
+          const w = screenToWorld(camera, click.x, click.y);
+          const hit = game.system.bodies.find((b) => Math.hypot(b.x - w.x, b.y - w.y) < b.radius + 24 / camera.zoom);
+          lockTarget(game.scanner, hit && hit.kind !== 'station' && !hit.scanned ? hit : null);
+          if (hit) sound.play('click');
+        }
+        break;
+      case 'card': {
+        const card = game.card;
+        for (const code of presses) {
+          const n = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[code];
+          if (n !== undefined && card.choices && card.chosen === undefined && chooseUpgrade(game, n)) sound.play('upload');
+          else if ((code === 'Space' || code === 'Enter') && state.cardAge > 0.4 && dismissCard(game)) state.mode = 'flight';
+        }
+        for (const click of clicks) {
+          if (card && card.choices && card.chosen === undefined) {
+            card.choices.forEach((_, i) => {
+              const r = choiceRect(i);
+              if (click.x > r.x && click.x < r.x + r.w && click.y > r.y && click.y < r.y + r.h && chooseUpgrade(game, i)) sound.play('upload');
+            });
+          } else if (state.cardAge > 0.4 && dismissCard(game)) state.mode = 'flight';
+        }
+        break;
+      }
+      case 'starmap':
+        for (const code of presses) {
+          if (code === 'KeyM' || code === 'Escape') {
+            state.mode = 'flight';
+            game.starmapPing = -1;
+          } else if (code === 'Enter' && state.selectedId >= 0) tryJump(state.selectedId);
+        }
+        for (const click of clicks) {
+          const b = jumpButtonRect();
+          if (state.selectedId >= 0 && click.x > b.x && click.x < b.x + b.w && click.y > b.y && click.y < b.y + b.h) {
+            tryJump(state.selectedId);
+            continue;
+          }
+          const s = systemAt(game.cluster, click.x, click.y);
+          if (s && s.id === state.selectedId && jumpCheck(game, s.id).ok) tryJump(s.id);
+          else {
+            state.selectedId = s ? s.id : -1;
+            sound.play('click');
+          }
+        }
+        break;
+      case 'paused':
+        if (presses.some((c) => c === 'KeyP' || c === 'Escape' || c === 'Space')) state.mode = 'flight';
+        break;
+      case 'report':
+        if (presses.some((c) => c === 'Space' || c === 'Enter') && state.reportAge > 1) {
+          newExpedition();
+          state.mode = 'flight';
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  function stepFlight() {
+    const controls = input.controls();
+    const card = updateFlight(game, controls, STEP);
+    if (card) {
+      state.mode = 'card';
+      state.cardAge = 0;
+      state.logGlow = 1;
+      announce(`Discovery: ${card.title}, ${card.label}. Plus ${card.value} data.`);
+    }
+    if (game.ship.fuel < SHIP.lowFuel && !lowFuelWarned) {
+      lowFuelWarned = true;
+      toast(game, 'LOW FUEL', 'warn');
+      sound.play('alarm');
+    }
+    if (game.ship.fuel >= SHIP.lowFuel + 5) lowFuelWarned = false;
+    if (game.expedition.outcome) endExpedition();
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min((now - last) / 1000, MAX_FRAME);
+    last = now;
+    state.time += dt;
+    handlePresses();
+    const wheel = input.takeWheel();
+    if (wheel && state.mode === 'flight') zoomCamera(camera, wheel);
+
+    if (state.mode === 'flight') {
+      accumulator += dt;
+      while (accumulator >= STEP && state.mode === 'flight') {
+        stepFlight();
+        accumulator -= STEP;
+      }
+    } else accumulator = 0;
+
+    if (state.mode === 'title') {
+      game.system.time += dt;
+      for (const body of game.system.bodies) body.phase += 0;
+      placeTitleShip();
+      game.ship.thrusting = true;
+    }
+    if (state.mode === 'warp') {
+      if (updateWarp(game, dt)) {
+        state.mode = game.expedition.outcome ? 'flight' : 'flight';
+        snapCamera(camera, game.ship);
+        if (game.expedition.outcome) endExpedition();
+      } else if (game.warp && game.warp.arrived) snapCamera(camera, game.ship);
+    }
+    if (state.mode === 'card') state.cardAge += dt;
+    if (state.mode === 'report') state.reportAge = (state.reportAge ?? 0) + dt;
+    else state.reportAge = 0;
+    state.logGlow = Math.max(0, state.logGlow - dt * 0.4);
+    if (state.mode === 'starmap') {
+      const hover = systemAt(game.cluster, input.mouse.x, input.mouse.y);
+      state.hoverId = hover ? hover.id : -1;
+    }
+    if (state.mode !== 'title') updateCamera(camera, game.ship, dt, game.shake, fx);
+
+    for (const name of game.sfx.splice(0, game.sfx.length)) sound.play(name);
+    const controls = input.controls();
+    sound.update(dt, {
+      thrust: state.mode === 'flight' && game.ship.thrusting,
+      boost: game.ship.boosting,
+      skim: state.mode === 'flight' && game.skimming,
+      scanning: state.mode === 'flight' && game.scanner.holding,
+      scanProgress: game.scanner.progress,
+    });
+    void controls;
+    state.game = game;
+    render(state);
+  }
+
+  window.addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state.mode === 'flight') state.mode = 'paused';
+  });
+  getSystem(game, game.system.id);
+  placeTitleShip();
+  announce('Farwake Survey. Press Space to launch.');
+  requestAnimationFrame(frame);
+}
+
+resize();
+view.starfield = createStarfield(Number.isInteger(seedParam) ? seedParam : 1);
+if (shotName) runShot(shotName);
+else runGame();

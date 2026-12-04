@@ -1,0 +1,225 @@
+// The screenshot scenes behind ?shot=flight|starmap|discovery|report. Each one plays a real
+// expedition forward from a fresh cluster with the game's own rules: a scripted pilot flies to
+// worlds, holds the scan until it finishes, harvests ice when the tanks run low, docks at relays
+// and jumps down lanes it can afford. So every frame shows what a run really looks like, and the
+// same seed always gives the same picture.
+import { STEP } from './config.js';
+import { otherEnd } from './cluster-gen.js';
+import { bodyPositionAt } from './system-gen.js';
+import { beginJump, chooseUpgrade, createGame, dismissCard, jumpCheck, updateFlight, updateWarp, useContextAction } from './game.js';
+import { createCamera, snapCamera } from './camera.js';
+import { jumpFuelCost } from './ship.js';
+
+const IDLE = { turn: 0, thrust: false, boost: false, brake: false, scan: false, action: false };
+
+/** Put the ship `gap` px off `body`'s surface on its sunward side, matching its motion. */
+function placeNear(game, body, gap, swing = 0.5) {
+  const { ship, system } = game;
+  const a = Math.atan2(-body.y, -body.x) + swing;
+  const d = body.radius + gap;
+  ship.x = body.x + Math.cos(a) * d;
+  ship.y = body.y + Math.sin(a) * d;
+  const p1 = bodyPositionAt(system, body, system.time + 0.05);
+  ship.vx = (p1.x - body.x) / 0.05;
+  ship.vy = (p1.y - body.y) / 0.05;
+  ship.angle = a + Math.PI / 2;
+  game.trail = [];
+}
+
+/** Fly up to `body` and hold the scan until the discovery card comes up; then close it. */
+function surveyBody(game, body, keepCard = false) {
+  // Off to the side of the world, not between it and the star (where the pull drags a ship in).
+  placeNear(game, body, Math.min(170, game.ship.scanRange * 0.55), Math.PI / 2);
+  game.scanner.lockId = body.id;
+  for (let i = 0; i < 1200 && !game.card; i += 1) updateFlight(game, { ...IDLE, scan: true }, STEP);
+  if (!game.card) return null;
+  const card = game.card;
+  if (card.choices) chooseUpgrade(game, 0);
+  if (!keepCard) dismissCard(game);
+  return card;
+}
+
+/** Use the E action on `body` (dock, harvest, salvage) from close by. */
+function useSite(game, body) {
+  placeNear(game, body, 30, 0);
+  updateFlight(game, IDLE, STEP);
+  return useContextAction(game);
+}
+
+/** Top up fuel in this system: dock at a relay, else harvest scanned or new ice. */
+function refuel(game, need) {
+  const { system } = game;
+  const station = system.bodies.find((b) => b.kind === 'station');
+  if (station) {
+    useSite(game, station);
+    if (game.ship.fuel >= need) return;
+  }
+  for (const body of system.bodies) {
+    if (game.ship.fuel >= need) return;
+    if ((body.type === 'iceMoon' || body.type === 'ice') && !body.harvested) {
+      if (!body.scanned) surveyBody(game, body);
+      useSite(game, body);
+    }
+  }
+}
+
+/** Shortest path of known lanes from here to `targetId` (system ids, excluding here). */
+function routeTo(game, targetId) {
+  const start = game.system.id;
+  const prev = new Map([[start, -1]]);
+  const queue = [start];
+  while (queue.length > 0) {
+    const id = queue.shift();
+    if (id === targetId) break;
+    for (const lane of game.cluster.lanes) {
+      if (lane.hidden || (lane.a !== id && lane.b !== id)) continue;
+      const next = otherEnd(lane, id);
+      if (!prev.has(next)) {
+        prev.set(next, id);
+        queue.push(next);
+      }
+    }
+  }
+  if (!prev.has(targetId)) return [];
+  const path = [];
+  for (let id = targetId; id !== start; id = prev.get(id)) path.unshift(id);
+  return path;
+}
+
+/** Jump once to the neighbouring system `id`, refuelling first if the lane needs it. */
+function jump(game, id) {
+  const check = jumpCheck(game, id);
+  if (!check.lane) return false;
+  const cost = jumpFuelCost(game.ship, check.lane);
+  if (game.ship.fuel < cost + 4) refuel(game, cost + 4);
+  if (!beginJump(game, id)) return false;
+  while (game.warp) updateWarp(game, STEP);
+  return true;
+}
+
+/** Dock at this system's relay, if it has one, to upload what the ship carries. */
+function uploadHere(game) {
+  const station = game.system.bodies.find((b) => b.kind === 'station');
+  if (station && game.expedition.dataCargo > 0) useSite(game, station);
+}
+
+function travel(game, targetId, perSystem) {
+  for (const id of routeTo(game, targetId)) {
+    if (!jump(game, id)) return false;
+    if (perSystem) perSystem(game);
+    uploadHere(game);
+  }
+  return true;
+}
+
+/** Scan up to `count` unscanned bodies here, the best-paying first. */
+function surveySystem(game, count, skip = () => false) {
+  const order = { signal: 0, relic: 1, anomaly: 2, planet: 3, wreck: 4, moon: 5 };
+  const todo = game.system.bodies
+    .filter((b) => b.kind !== 'station' && !b.scanned && !skip(b))
+    .sort((a, b) => (order[a.kind] - order[b.kind]) || b.radius - a.radius)
+    .slice(0, count);
+  for (const body of todo) surveyBody(game, body);
+}
+
+function systemWith(game, special) {
+  return game.cluster.systems.find((s) => s.specials.includes(special));
+}
+
+const PHOTOGENIC = ['gas', 'violetGas', 'jungle', 'ocean', 'crystal', 'ice', 'lava', 'desert'];
+
+function pickSubject(system) {
+  for (const type of PHOTOGENIC) {
+    const pick = system.bodies.find((b) => b.kind === 'planet' && b.type === type && !b.scanned && (type !== 'gas' && type !== 'violetGas' ? true : b.rings));
+    if (pick) return pick;
+  }
+  return system.bodies.find((b) => b.kind === 'planet' && !b.scanned);
+}
+
+/** The first part of every run: survey home, take the relic system, then on to depth 2. */
+function openingRun(game) {
+  surveySystem(game, 2);
+  uploadHere(game);
+  const relic = systemWith(game, 'relic:secret');
+  travel(game, relic.id, (g) => surveySystem(g, 3));
+  const hidden = game.cluster.systems[game.cluster.hiddenId];
+  const gate = game.cluster.lanes.find((l) => l.kind === 'secret' && (l.a === hidden.id || l.b === hidden.id) && game.cluster.systems[otherEnd(l, hidden.id)].depth === 2);
+  const gateId = otherEnd(gate, hidden.id);
+  travel(game, gateId, (g) => surveySystem(g, 2, (b) => PHOTOGENIC.includes(b.type) && b.kind === 'planet' && b.radius > 60));
+  return { hidden, gateId };
+}
+
+/** Cover: mid-scan of a beautiful world, engine lit, path bending round the gravity well. */
+function stageFlight(game, camera) {
+  openingRun(game);
+  const subject = pickSubject(game.system);
+  const { ship, system } = game;
+  // Come in on the world's left, slow and low, falling round it: the predicted path curls under it.
+  const next = bodyPositionAt(system, subject, system.time + 0.05);
+  const d = subject.radius + 115;
+  ship.x = subject.x - d;
+  ship.y = subject.y - 40;
+  ship.vx = (next.x - subject.x) / 0.05 + 8;
+  ship.vy = (next.y - subject.y) / 0.05 + 64;
+  game.trail = [];
+  game.scanner.lockId = subject.id;
+  for (let i = 0; i < 400 && game.scanner.progress < 0.62; i += 1) {
+    ship.angle = Math.atan2(ship.vy, ship.vx) - 0.25;
+    updateFlight(game, { ...IDLE, scan: true, thrust: game.scanner.progress > 0.56 }, STEP);
+  }
+  camera.zoom = 0.95;
+  camera.x = subject.x + 10;
+  camera.y = subject.y - 64;
+  return { mode: 'flight', logGlow: 0 };
+}
+
+/** The star map after the relic: route flown, fog ahead, the hidden system lit up. */
+function stageStarmap(game, camera) {
+  const { hidden } = openingRun(game);
+  snapCamera(camera, game.ship);
+  return { mode: 'starmap', selectedId: hidden.id, hoverId: -1 };
+}
+
+/** A discovery landing: the hidden system's richest world opens its card. */
+function stageDiscovery(game, camera) {
+  const { hidden } = openingRun(game);
+  jump(game, hidden.id);
+  surveySystem(game, 1, (b) => b.kind === 'planet');
+  const subject = game.system.bodies.find((b) => b.type === 'jungle') ?? pickSubject(game.system);
+  const card = surveyBody(game, subject, true);
+  placeNear(game, subject, 150, 1.2);
+  camera.zoom = 0.9;
+  snapCamera(camera, game.ship);
+  camera.x = (game.ship.x + subject.x) / 2 + 120;
+  camera.y = (game.ship.y + subject.y) / 2;
+  return { mode: 'card', cardAge: 2, logGlow: 1, card };
+}
+
+/** The end of a winning run: decoded, home by the fold lane, uploaded, rated. */
+function stageReport(game, camera) {
+  const { hidden } = openingRun(game);
+  jump(game, hidden.id);
+  surveySystem(game, 4);
+  refuel(game, game.ship.maxFuel);
+  travel(game, game.cluster.signalId, (g) => surveySystem(g, 2));
+  const lattice = game.system.bodies.find((b) => b.kind === 'signal');
+  surveyBody(game, lattice);
+  surveySystem(game, 2);
+  jump(game, game.cluster.homeId);
+  const station = game.system.bodies.find((b) => b.kind === 'station');
+  useSite(game, station);
+  snapCamera(camera, game.ship);
+  return { mode: 'report', reportAge: 2 };
+}
+
+const SCENES = { flight: stageFlight, starmap: stageStarmap, discovery: stageDiscovery, report: stageReport };
+
+/** Build the named scene for `seed`; returns the state main.js renders. */
+export function stageShot(name, seed) {
+  const game = createGame(seed);
+  const camera = createCamera();
+  snapCamera(camera, game.ship);
+  const stage = SCENES[name] ?? stageFlight;
+  const extra = stage(game, camera);
+  return { game, camera, time: 12.4, best: { score: 0, grade: '' }, selectedId: -1, hoverId: -1, ...extra };
+}

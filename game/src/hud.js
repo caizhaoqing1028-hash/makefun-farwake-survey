@@ -1,0 +1,401 @@
+// The survey ship's instruments over the flight view: fuel, hull, day and data (top left), the
+// system's name and depth (top), the survey log (right), the cluster map and the system chart
+// (corners), and the prompt bar that says what the keys do here and now.
+import { COLORS, FONT, PLANET_TYPES, SHIP, SHIP_NAME, VIEW } from './config.js';
+import { currentDay } from './expedition.js';
+import { latestEntries } from './survey-log.js';
+import { mapPoint } from './starmap.js';
+import { systemKnowledge } from './cluster-gen.js';
+import { withAlpha } from './draw-space.js';
+
+const LOG_BOX = { x: 952, y: 14, w: 314, h: 432 };
+const MAP_BOX = { x: 952, y: 456, w: 314, h: 250 };
+const CHART_BOX = { x: 14, y: 520, w: 186, h: 186 };
+
+const TONES = { data: COLORS.data, fuel: COLORS.fuel, hull: COLORS.hull, warn: COLORS.red, reveal: COLORS.violet, upload: COLORS.green, jump: COLORS.cyan, event: COLORS.dim, info: COLORS.text };
+
+export function panel(ctx, x, y, w, h, title) {
+  ctx.fillStyle = COLORS.panel;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = COLORS.panelEdge;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  ctx.fillStyle = COLORS.cyan;
+  ctx.fillRect(x, y, 26, 2);
+  ctx.fillRect(x, y, 2, 14);
+  if (title) {
+    ctx.textAlign = 'left';
+    ctx.font = `700 20px ${FONT.ui}`;
+    ctx.fillStyle = COLORS.text;
+    ctx.fillText(title, x + 14, y + 29);
+  }
+}
+
+function bar(ctx, x, y, w, h, frac, color, warn) {
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = warn ? COLORS.red : color;
+  ctx.fillRect(x, y, Math.max(0, Math.min(1, frac)) * w, h);
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+  for (let i = 1; i < 10; i += 1) {
+    ctx.beginPath();
+    ctx.moveTo(x + (w * i) / 10, y);
+    ctx.lineTo(x + (w * i) / 10, y + h);
+    ctx.stroke();
+  }
+}
+
+/** FUEL, HULL, DAY and DATA: the figures every decision turns on. */
+export function drawResourcePanel(ctx, game, time) {
+  const { ship, expedition } = game;
+  const x = 14;
+  const y = 14;
+  const w = 318;
+  panel(ctx, x, y, w, 190);
+  ctx.textAlign = 'left';
+  ctx.font = `700 15px ${FONT.ui}`;
+  ctx.fillStyle = COLORS.cyan;
+  ctx.fillText(SHIP_NAME, x + 14, y + 24);
+  ctx.fillStyle = COLORS.dim;
+  ctx.font = `600 13px ${FONT.ui}`;
+  ctx.fillText(`SURVEY SHIP · VEL ${Math.round(Math.hypot(ship.vx, ship.vy))}`, x + 104, y + 24);
+  const rows = [
+    { label: 'FUEL', value: `${Math.round(ship.fuel)}/${ship.maxFuel}`, frac: ship.fuel / ship.maxFuel, color: COLORS.fuel, warn: ship.fuel < SHIP.lowFuel && Math.sin(time * 8) > 0 },
+    { label: 'HULL', value: `${Math.round((ship.hull / ship.maxHull) * 100)}%`, frac: ship.hull / ship.maxHull, color: COLORS.hull, warn: ship.hull < 30 && Math.sin(time * 8) > 0 },
+    { label: 'DAY', value: `${currentDay(expedition)}/${expedition.maxDays}`, frac: expedition.day / expedition.maxDays, color: COLORS.day, warn: expedition.maxDays - expedition.day < 5 },
+  ];
+  rows.forEach((row, i) => {
+    const ry = y + 52 + i * 34;
+    ctx.textAlign = 'left';
+    ctx.font = `700 21px ${FONT.ui}`;
+    ctx.fillStyle = row.color;
+    ctx.fillText(row.label, x + 14, ry + 4);
+    bar(ctx, x + 72, ry - 10, 128, 14, row.frac, row.color, row.warn);
+    ctx.textAlign = 'right';
+    ctx.font = `700 25px ${FONT.mono}`;
+    ctx.fillStyle = row.warn ? COLORS.red : COLORS.text;
+    ctx.fillText(row.value, x + w - 12, ry + 5);
+  });
+  const dy = y + 160;
+  ctx.textAlign = 'left';
+  ctx.font = `700 21px ${FONT.ui}`;
+  ctx.fillStyle = COLORS.data;
+  ctx.fillText('DATA', x + 14, dy + 4);
+  ctx.font = `700 25px ${FONT.mono}`;
+  ctx.fillStyle = COLORS.text;
+  ctx.fillText(String(expedition.dataCargo), x + 72, dy + 5);
+  const cargoW = ctx.measureText(String(expedition.dataCargo)).width;
+  ctx.font = `600 13px ${FONT.ui}`;
+  ctx.fillStyle = COLORS.amber;
+  ctx.fillText('UNSENT', x + 78 + cargoW, dy + 4);
+  ctx.textAlign = 'right';
+  ctx.font = `700 25px ${FONT.mono}`;
+  ctx.fillStyle = COLORS.green;
+  ctx.fillText(String(expedition.dataUploaded), x + w - 62, dy + 5);
+  ctx.font = `600 13px ${FONT.ui}`;
+  ctx.fillText('SENT', x + w - 14, dy + 4);
+}
+
+/** The system's name, star and depth, centred over the flight view. */
+export function drawSystemHeader(ctx, game) {
+  const { system } = game;
+  const cx = 642;
+  ctx.textAlign = 'center';
+  ctx.font = `700 30px ${FONT.ui}`;
+  ctx.fillStyle = COLORS.text;
+  ctx.fillText(`${system.name.toUpperCase()} SYSTEM`, cx, 44);
+  ctx.font = `600 15px ${FONT.ui}`;
+  ctx.fillStyle = COLORS.dim;
+  const scanned = system.bodies.filter((b) => b.scanned).length;
+  const total = system.bodies.filter((b) => b.kind !== 'station').length;
+  ctx.fillText(`${system.star.label} · DEPTH ${system.depth} · SURVEYED ${scanned}/${total}`, cx, 68);
+  ctx.font = `700 15px ${FONT.ui}`;
+  ctx.fillStyle = COLORS.amber;
+  ctx.fillText(`DATA x${system.multiplier} PER SCAN`, cx, 90);
+}
+
+function entryIcon(ctx, entry, x, y) {
+  if (entry.kind === 'planet' || entry.kind === 'moon') {
+    const info = PLANET_TYPES[entry.type] ?? PLANET_TYPES.rocky;
+    const g = ctx.createRadialGradient(x - 4, y - 4, 1, x, y, 11);
+    g.addColorStop(0, info.ramp[3]);
+    g.addColorStop(0.5, info.ramp[2]);
+    g.addColorStop(1, info.ramp[0]);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, 11, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+  const color = { relic: COLORS.amber, anomaly: COLORS.violet, wreck: '#9aa6b2', signal: COLORS.cyan, event: TONES[entry.tone] ?? COLORS.dim }[entry.kind] ?? COLORS.dim;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  if (entry.kind === 'event') {
+    ctx.arc(x, y, 4, 0, Math.PI * 2);
+  } else {
+    ctx.moveTo(x, y - 11);
+    ctx.lineTo(x + 9, y);
+    ctx.lineTo(x, y + 11);
+    ctx.lineTo(x - 9, y);
+  }
+  ctx.fill();
+}
+
+/** The survey log: the latest finds, what each was worth and what it changed. */
+export function drawSurveyLog(ctx, game, highlightNewest = 0) {
+  const { x, y, w, h } = LOG_BOX;
+  panel(ctx, x, y, w, h, 'SURVEY LOG');
+  const finds = game.log.entries.filter((e) => e.kind !== 'event').length;
+  ctx.textAlign = 'right';
+  ctx.font = `600 14px ${FONT.ui}`;
+  ctx.fillStyle = COLORS.dim;
+  ctx.fillText(`${finds} FINDS · ${game.expedition.uploads} UPLOADS`, x + w - 14, y + 28);
+  // Finds take two lines (name and worth, then what it changed); other events one short line.
+  let ey = y + 44;
+  const bottom = y + h - 6;
+  for (const [i, entry] of latestEntries(game.log, 12).entries()) {
+    const event = entry.kind === 'event';
+    const rowH = event ? 28 : 54;
+    if (ey + rowH > bottom) break;
+    if (i === 0 && highlightNewest > 0) {
+      ctx.fillStyle = `rgba(255, 179, 71, ${0.2 * highlightNewest})`;
+      ctx.fillRect(x + 4, ey, w - 8, rowH - 3);
+    }
+    ctx.textAlign = 'left';
+    if (event) {
+      entryIcon(ctx, entry, x + 24, ey + 13);
+      ctx.font = `600 14px ${FONT.ui}`;
+      ctx.fillStyle = '#9fb1c3';
+      const dayText = `D${entry.day}`;
+      ctx.fillText(fitText(ctx, `${entry.name} · ${entry.note}`, w - 88), x + 44, ey + 18);
+      ctx.textAlign = 'right';
+      ctx.font = `600 12px ${FONT.mono}`;
+      ctx.fillStyle = COLORS.dim;
+      ctx.fillText(dayText, x + w - 12, ey + 18);
+    } else {
+      entryIcon(ctx, entry, x + 24, ey + 25);
+      ctx.font = `700 18px ${FONT.ui}`;
+      ctx.fillStyle = COLORS.text;
+      ctx.fillText(fitText(ctx, entry.name, w - 130), x + 44, ey + 20);
+      ctx.font = `600 14px ${FONT.ui}`;
+      ctx.fillStyle = TONES[entry.tone] ?? COLORS.dim;
+      ctx.fillText(fitText(ctx, entry.note || entry.label, w - 96), x + 44, ey + 42);
+      ctx.textAlign = 'right';
+      ctx.font = `700 18px ${FONT.mono}`;
+      ctx.fillStyle = entry.uploaded ? COLORS.green : COLORS.data;
+      ctx.fillText(`+${entry.value}`, x + w - 12, ey + 20);
+      ctx.font = `600 12px ${FONT.mono}`;
+      ctx.fillStyle = COLORS.dim;
+      ctx.fillText(`D${entry.day}`, x + w - 12, ey + 42);
+    }
+    ey += rowH;
+    ctx.strokeStyle = 'rgba(120, 190, 230, 0.12)';
+    ctx.beginPath();
+    ctx.moveTo(x + 12, ey - 3);
+    ctx.lineTo(x + w - 12, ey - 3);
+    ctx.stroke();
+  }
+}
+
+/** `text` cut with an ellipsis to fit `width` in the current font. */
+export function fitText(ctx, text, width) {
+  if (ctx.measureText(text).width <= width) return text;
+  let cut = text;
+  while (cut.length > 1 && ctx.measureText(`${cut}…`).width > width) cut = cut.slice(0, -1);
+  return `${cut.trimEnd()}…`;
+}
+
+/** The whole cluster in miniature: where you are, where you have been, what is out there. */
+export function drawMiniStarmap(ctx, game, time) {
+  const { x, y, w, h } = MAP_BOX;
+  panel(ctx, x, y, w, h, 'CLUSTER MAP');
+  ctx.textAlign = 'right';
+  ctx.font = `600 14px ${FONT.ui}`;
+  ctx.fillStyle = COLORS.amber;
+  ctx.fillText('[M] OPEN', x + w - 14, y + 28);
+  const { cluster } = game;
+  const sx = (w - 28) / 1000;
+  const sy = (h - 56) / 640;
+  const pt = (s) => {
+    const p = mapPoint(s);
+    return { x: x + 6 + (p.x - 120) * sx * 1.12, y: y + 40 + (p.y - 50) * sy * 1.12 };
+  };
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x + 2, y + 36, w - 4, h - 38);
+  ctx.clip();
+  for (const lane of cluster.lanes) {
+    if (lane.hidden) continue;
+    const a = cluster.systems[lane.a];
+    const b = cluster.systems[lane.b];
+    if (a.hidden || b.hidden) continue;
+    const pa = pt(a);
+    const pb = pt(b);
+    const route = game.expedition.route;
+    let flown = false;
+    for (let i = 1; i < route.length; i += 1) if ((route[i - 1] === lane.a && route[i] === lane.b) || (route[i - 1] === lane.b && route[i] === lane.a)) flown = true;
+    ctx.strokeStyle = flown ? COLORS.amber : lane.kind === 'normal' ? 'rgba(150, 180, 210, 0.35)' : 'rgba(196, 139, 255, 0.8)';
+    ctx.lineWidth = flown ? 3 : 1.5;
+    if (lane.kind !== 'normal' && !flown) ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pa.x, pa.y);
+    ctx.lineTo(pb.x, pb.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  for (const s of cluster.systems) {
+    if (s.hidden) continue;
+    const p = pt(s);
+    const know = systemKnowledge(cluster, s);
+    const current = s.id === game.system.id;
+    if (know === 'fog' && !s.isSignal) {
+      ctx.fillStyle = 'rgba(160, 175, 195, 0.45)';
+      ctx.font = `700 13px ${FONT.ui}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('?', p.x, p.y + 5);
+      continue;
+    }
+    ctx.fillStyle = s.isSignal ? COLORS.cyan : s.revealed && !s.visited ? COLORS.violet : s.visited ? COLORS.text : COLORS.dim;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, s.isSignal ? 5 : 4, 0, Math.PI * 2);
+    ctx.fill();
+    if (current) {
+      ctx.strokeStyle = COLORS.cyan;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 8 + Math.sin(time * 5) * 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (current || s.isSignal || (s.revealed && !s.visited)) {
+      ctx.font = `600 12px ${FONT.ui}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(s.isSignal && !s.visited ? 'SIGNAL' : s.name.toUpperCase(), p.x, p.y - 11);
+    }
+  }
+  ctx.restore();
+}
+
+/** The system from above: orbits, worlds (cyan once surveyed), relays and the ship. */
+export function drawSystemChart(ctx, game) {
+  const { x, y, w, h } = CHART_BOX;
+  const { system, ship } = game;
+  panel(ctx, x, y, w, h);
+  ctx.textAlign = 'left';
+  ctx.font = `700 13px ${FONT.ui}`;
+  ctx.fillStyle = COLORS.text;
+  ctx.fillText('SYSTEM CHART', x + 12, y + 20);
+  const cx = x + w / 2;
+  const cy = y + h / 2 + 8;
+  const scale = (w / 2 - 12) / system.edge;
+  ctx.strokeStyle = 'rgba(150, 180, 210, 0.18)';
+  ctx.lineWidth = 1;
+  for (const body of system.bodies) {
+    if (body.kind === 'moon') continue;
+    ctx.beginPath();
+    ctx.arc(cx, cy, body.orbitR * scale, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = system.star.glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+  ctx.fill();
+  for (const body of system.bodies) {
+    if (body.kind === 'moon') continue;
+    const bx = cx + body.x * scale;
+    const by = cy + body.y * scale;
+    ctx.fillStyle = body.kind === 'station' ? COLORS.amber : body.scanned ? COLORS.cyan : '#c8d4e0';
+    ctx.beginPath();
+    ctx.arc(bx, by, body.kind === 'planet' ? Math.max(2.5, body.radius * 0.05) : 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    if (!body.scanned && body.kind !== 'station') {
+      ctx.strokeStyle = COLORS.amberDim;
+      ctx.beginPath();
+      ctx.arc(bx, by, 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  const px = cx + ship.x * scale;
+  const py = cy + ship.y * scale;
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(ship.angle);
+  ctx.fillStyle = COLORS.green;
+  ctx.beginPath();
+  ctx.moveTo(7, 0);
+  ctx.lineTo(-5, -4);
+  ctx.lineTo(-5, 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/** What the keys do here: the context action, the scan, a hint, or a warning. */
+export function drawPromptBar(ctx, game, time, target) {
+  const { ship, scanner } = game;
+  const lines = [];
+  if (game.ship.fuel < 0.5 && !game.action) lines.push({ text: 'TANKS DRY · DRIFT TO ICE OR A RELAY, OR PRESS [R] TO CALL A TOW', color: COLORS.red });
+  if (game.action) lines.push({ text: game.action.ready ? `[E] ${game.action.label}` : `${game.action.why} · ${game.action.label}`, color: game.action.ready ? COLORS.amber : COLORS.dim });
+  if (target && !scanner.holding) lines.push({ text: `HOLD [SPACE] TO SCAN ${target.name.toUpperCase()}`, color: COLORS.cyan });
+  if (lines.length === 0 && game.expedition.route.length < 2) {
+    const t = game.tutorial;
+    if (!t.thrusted) lines.push({ text: '[W] THRUST · [A][D] TURN · [S] BRAKE · [SHIFT] BOOST', color: COLORS.text });
+    else if (!t.scanned) lines.push({ text: 'FLY WITHIN SCANNER RANGE OF A WORLD, THEN HOLD [SPACE]', color: COLORS.text });
+    else lines.push({ text: 'DOCK [E] AT WAKE STATION TO UPLOAD · [M] STAR MAP TO JUMP', color: COLORS.text });
+  }
+  if (ship.hazardName && Math.sin(time * 10) > -0.3) lines.unshift({ text: `WARNING: ${ship.hazardName} · HULL ${Math.round((ship.hull / ship.maxHull) * 100)}%`, color: COLORS.red });
+  const shown = lines.slice(0, 2);
+  shown.forEach((line, i) => {
+    const y = VIEW.height - 30 - (shown.length - 1 - i) * 38;
+    ctx.font = `700 17px ${FONT.ui}`;
+    const w = ctx.measureText(line.text).width + 32;
+    const cx = 576;
+    ctx.fillStyle = 'rgba(4, 10, 20, 0.85)';
+    ctx.fillRect(cx - w / 2, y - 21, w, 31);
+    ctx.strokeStyle = withAlpha(line.color.startsWith('#') ? line.color : '#7f97ad', 0.6);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx - w / 2 + 0.5, y - 20.5, w - 1, 30);
+    ctx.fillStyle = line.color;
+    ctx.textAlign = 'center';
+    ctx.fillText(line.text, cx, y);
+  });
+}
+
+/** Messages that float under the header: harvests, uploads, impacts. */
+export function drawToasts(ctx, game) {
+  game.toasts.forEach((t, i) => {
+    const alpha = Math.min(1, t.life * 2);
+    ctx.globalAlpha = alpha;
+    ctx.font = `700 20px ${FONT.ui}`;
+    ctx.textAlign = 'center';
+    const y = 128 + i * 30;
+    const w = ctx.measureText(t.text).width + 26;
+    ctx.fillStyle = 'rgba(4, 10, 20, 0.78)';
+    ctx.fillRect(642 - w / 2, y - 21, w, 29);
+    ctx.fillStyle = TONES[t.tone] ?? COLORS.text;
+    ctx.fillText(t.text, 642, y);
+    ctx.globalAlpha = 1;
+  });
+}
+
+/** A red edge when the hull is being hurt. */
+export function drawDamageVignette(ctx, game) {
+  const k = Math.max(game.ship.damageFlash, game.ship.hazardName ? 0.35 : 0);
+  if (k <= 0) return;
+  const g = ctx.createRadialGradient(VIEW.width / 2, VIEW.height / 2, VIEW.height * 0.45, VIEW.width / 2, VIEW.height / 2, VIEW.width * 0.7);
+  g.addColorStop(0, 'rgba(255, 40, 40, 0)');
+  g.addColorStop(1, `rgba(255, 40, 40, ${0.35 * k})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+}
+
+/** The full HUD for the flight view. */
+export function drawHud(ctx, game, time, target, logGlow) {
+  drawDamageVignette(ctx, game);
+  drawSystemHeader(ctx, game);
+  drawResourcePanel(ctx, game, time);
+  drawSurveyLog(ctx, game, logGlow);
+  drawMiniStarmap(ctx, game, time);
+  drawSystemChart(ctx, game);
+  drawToasts(ctx, game);
+  if (!game.card) drawPromptBar(ctx, game, time, target);
+}
