@@ -217,9 +217,9 @@ function drawOffscreenMarkers(ctx, game, camera, screenOf) {
     let mx = cx + tx * s;
     let my = cy + ty * s;
     // Keep clear of the resource panel (top left) and the system chart (bottom left).
-    if (mx < 360 && my < 236) {
-      if (tx < 0) my = Math.max(my, 236);
-      else mx = Math.max(mx, 360);
+    if (mx < 360 && my < 520) {
+      if (tx < 0 && my < 260) my = 260;
+      mx = Math.max(mx, 360);
     }
     if (mx < 230 && my > 500) mx = 230;
     if (used.some((u) => Math.abs(u.x - mx) < 120 && Math.abs(u.y - my) < 30)) continue;

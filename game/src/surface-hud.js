@@ -4,8 +4,9 @@
 import { COLORS, FONT, PLANET_TYPES, VIEW } from './config.js';
 import { SITE_KINDS } from './surface-gen.js';
 import { atLander, siteInReach } from './rover.js';
-import { drawDamageVignette, drawResourcePanel, drawSurveyLog, drawToasts, panel } from './hud.js';
+import { drawContractsPanel, drawDamageVignette, drawResourcePanel, drawSurveyLog, drawToasts, panel } from './hud.js';
 import { drawRoverBody, renderTerrain } from './draw-surface.js';
+import { hintBar, ruler, spacedText } from './ui-kit.js';
 
 const ROVER_BOX = { x: 14, y: 520, w: 318, h: 186 };
 const MAP_BOX = { x: 952, y: 456, w: 314, h: 250 };
@@ -21,7 +22,7 @@ function drawSurfaceHeader(ctx, game) {
   ctx.textAlign = 'center';
   ctx.font = `700 30px ${FONT.ui}`;
   ctx.fillStyle = COLORS.text;
-  ctx.fillText(`SURFACE OF ${surface.body.name.toUpperCase()}`, 642, 44);
+  spacedText(ctx, `SURFACE OF ${surface.body.name.toUpperCase()}`, 642, 44, 3);
   ctx.font = `600 15px ${FONT.ui}`;
   ctx.fillStyle = COLORS.dim;
   const left = surface.sites.filter((s) => !s.sampled).length;
@@ -29,12 +30,13 @@ function drawSurfaceHeader(ctx, game) {
   ctx.font = `700 15px ${FONT.ui}`;
   ctx.fillStyle = COLORS.amber;
   ctx.fillText(`ROVER SURVEY · DATA x${system.multiplier} PER SAMPLE`, 642, 90);
+  ruler(ctx, 642 - 210, 102, 420, 'rgba(120, 190, 230, 0.35)', 10);
 }
 
 function drawRoverPanel(ctx, game, time) {
   const { rover, surface } = game;
   const { x, y, w, h } = ROVER_BOX;
-  panel(ctx, x, y, w, h, 'ROVER');
+  panel(ctx, x, y, w, h, 'ROVER', '03');
   ctx.textAlign = 'right';
   ctx.font = `600 13px ${FONT.ui}`;
   ctx.fillStyle = COLORS.dim;
@@ -72,7 +74,7 @@ function drawRoverPanel(ctx, game, time) {
 function drawSurfaceMap(ctx, game, time) {
   const { surface, rover } = game;
   const { x, y, w, h } = MAP_BOX;
-  panel(ctx, x, y, w, h, 'SURFACE MAP');
+  panel(ctx, x, y, w, h, 'SURFACE MAP', '05');
   const mw = w - 24;
   const mh = (mw * surface.height) / surface.width;
   const mx = x + 12;
@@ -123,17 +125,7 @@ function drawSurfacePrompt(ctx, game, time) {
   if (lines.length === 0) lines.push({ text: '[W] DRIVE · [S] REVERSE · [A][D] STEER · PARK AT A SITE', color: COLORS.text });
   if (rover.hazard && Math.sin(time * 10) > -0.3) lines.unshift({ text: `WARNING: ${rover.hazard.label} · HULL ${Math.round((game.ship.hull / game.ship.maxHull) * 100)}%`, color: COLORS.red });
   lines.slice(0, 2).forEach((line, i, all) => {
-    const y = VIEW.height - 30 - (all.length - 1 - i) * 38;
-    ctx.font = `700 17px ${FONT.ui}`;
-    const w = ctx.measureText(line.text).width + 32;
-    const cx = 642;
-    ctx.fillStyle = 'rgba(4, 10, 20, 0.85)';
-    ctx.fillRect(cx - w / 2, y - 21, w, 31);
-    ctx.strokeStyle = 'rgba(127, 151, 173, 0.6)';
-    ctx.strokeRect(cx - w / 2 + 0.5, y - 20.5, w - 1, 30);
-    ctx.fillStyle = line.color;
-    ctx.textAlign = 'center';
-    ctx.fillText(line.text, cx, y);
+    hintBar(ctx, line.text, 642, VIEW.height - 30 - (all.length - 1 - i) * 40, line.color);
   });
 }
 
@@ -145,6 +137,7 @@ export function drawSurfaceHud(ctx, game, time, logGlow) {
   drawSurveyLog(ctx, game, logGlow);
   drawSurfaceMap(ctx, game, time);
   drawRoverPanel(ctx, game, time);
+  drawContractsPanel(ctx, game);
   drawToasts(ctx, game);
   drawSurfacePrompt(ctx, game, time);
 }

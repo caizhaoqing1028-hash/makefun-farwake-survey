@@ -65,7 +65,7 @@ export function createNebula(seed, hue) {
       image.data[i] = c1[0] * (1 - mix) + c2[0] * mix;
       image.data[i + 1] = c1[1] * (1 - mix) + c2[1] * mix;
       image.data[i + 2] = c1[2] * (1 - mix) + c2[2] * mix;
-      image.data[i + 3] = Math.min(150, density * density * 255);
+      image.data[i + 3] = Math.min(185, density * density * 300);
     }
   }
   ctx.putImageData(image, 0, 0);

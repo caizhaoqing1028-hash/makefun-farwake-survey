@@ -23,6 +23,11 @@ keeps repeating a signal. You have **40 days** and one tank.
   to mineral veins, ice lenses, ancient ruins, crashed probes and living colonies, and drills
   each for data, fuel or hull, past lava pools, radiation fields, crevasses and dust storms.
   Descent and climb cost fuel, and the clock keeps running on the ground.
+- **Survey contracts**: each expedition draws three side jobs (drill ancient ruins, skim the gas
+  giants, reach the hidden system, fully survey a deep system...) that pay a data bonus, and pull the
+  route one way or another.
+- **The way home is always on the gauge**: the fuel gauge marks the fuel the cheapest route to a
+  relay needs, and the ship panel names the nearest relay, its jumps, fuel and days.
 - **Data is only safe once uploaded** at a relay station. Lose the hull, run dry or hit day 40 and
   whatever is still in the ship's memory is lost. Decode the signal and upload it to win.
 
@@ -70,6 +75,9 @@ game/src/discoveries.js         what each find is, is worth and changes
 game/src/survey-log.js          the log of finds and events
 game/src/expedition.js          days, data upload, endings, score and rating
 game/src/starmap.js             the star map view and jump planning
+game/src/contracts.js           survey contracts: drawn per expedition, tracked, paid
+game/src/route-planner.js       cheapest known route to a relay
+game/src/ui-kit.js              the instrument look: survey plates, gauges, scale bars, keycaps
 game/src/surface-gen.js         a world's surface: height field, sites, hazards, boulders
 game/src/rover.js               the rover: driving, battery, tracks, drilling
 game/src/landing.js             descent, the surface step, lift-off, the winch

@@ -8,28 +8,20 @@ import { mapPoint } from './starmap.js';
 import { systemKnowledge } from './cluster-gen.js';
 import { withAlpha } from './draw-space.js';
 import { SITE_KINDS } from './surface-gen.js';
+import { contractProgressText } from './contracts.js';
+import { routeToRelay } from './route-planner.js';
+import { gauge, hintBar, plate, ruler, spacedText } from './ui-kit.js';
 
 const LOG_BOX = { x: 952, y: 14, w: 314, h: 432 };
 const MAP_BOX = { x: 952, y: 456, w: 314, h: 250 };
 const CHART_BOX = { x: 14, y: 520, w: 186, h: 186 };
+const CONTRACT_BOX = { x: 14, y: 340, w: 318, h: 166 };
 
 const TONES = { data: COLORS.data, fuel: COLORS.fuel, hull: COLORS.hull, warn: COLORS.red, reveal: COLORS.violet, upload: COLORS.green, jump: COLORS.cyan, event: COLORS.dim, info: COLORS.text };
 
-export function panel(ctx, x, y, w, h, title) {
-  ctx.fillStyle = COLORS.panel;
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = COLORS.panelEdge;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-  ctx.fillStyle = COLORS.cyan;
-  ctx.fillRect(x, y, 26, 2);
-  ctx.fillRect(x, y, 2, 14);
-  if (title) {
-    ctx.textAlign = 'left';
-    ctx.font = `700 20px ${FONT.ui}`;
-    ctx.fillStyle = COLORS.text;
-    ctx.fillText(title, x + 14, y + 29);
-  }
+/** An instrument panel: a numbered survey plate (see ui-kit.js). */
+export function panel(ctx, x, y, w, h, title, index) {
+  plate(ctx, x, y, w, h, title, index);
 }
 
 function bar(ctx, x, y, w, h, frac, color, warn) {
@@ -52,32 +44,31 @@ export function drawResourcePanel(ctx, game, time) {
   const x = 14;
   const y = 14;
   const w = 318;
-  panel(ctx, x, y, w, 190);
-  ctx.textAlign = 'left';
-  ctx.font = `700 15px ${FONT.ui}`;
-  ctx.fillStyle = COLORS.cyan;
-  ctx.fillText(SHIP_NAME, x + 14, y + 24);
+  panel(ctx, x, y, w, 236, SHIP_NAME, '01');
+  ctx.textAlign = 'right';
   ctx.fillStyle = COLORS.dim;
-  ctx.font = `600 13px ${FONT.ui}`;
-  ctx.fillText(`SURVEY SHIP · VEL ${Math.round(Math.hypot(ship.vx, ship.vy))}`, x + 104, y + 24);
+  ctx.font = `600 13px ${FONT.mono}`;
+  ctx.fillText(`VEL ${Math.round(Math.hypot(ship.vx, ship.vy))}`, x + w - 14, y + 25);
+  const route = routeToRelay(game);
+  const homeMark = route && route.jumps > 0 ? route.fuel / ship.maxFuel : null;
   const rows = [
-    { label: 'FUEL', value: `${Math.round(ship.fuel)}/${ship.maxFuel}`, frac: ship.fuel / ship.maxFuel, color: COLORS.fuel, warn: ship.fuel < SHIP.lowFuel && Math.sin(time * 8) > 0 },
+    { label: 'FUEL', value: `${Math.round(ship.fuel)}/${ship.maxFuel}`, frac: ship.fuel / ship.maxFuel, color: COLORS.fuel, warn: ship.fuel < SHIP.lowFuel && Math.sin(time * 8) > 0, mark: homeMark },
     { label: 'HULL', value: `${Math.round((ship.hull / ship.maxHull) * 100)}%`, frac: ship.hull / ship.maxHull, color: COLORS.hull, warn: ship.hull < 30 && Math.sin(time * 8) > 0 },
     { label: 'DAY', value: `${currentDay(expedition)}/${expedition.maxDays}`, frac: expedition.day / expedition.maxDays, color: COLORS.day, warn: expedition.maxDays - expedition.day < 5 },
   ];
   rows.forEach((row, i) => {
-    const ry = y + 52 + i * 34;
+    const ry = y + 60 + i * 33;
     ctx.textAlign = 'left';
     ctx.font = `700 21px ${FONT.ui}`;
     ctx.fillStyle = row.color;
     ctx.fillText(row.label, x + 14, ry + 4);
-    bar(ctx, x + 72, ry - 10, 128, 14, row.frac, row.color, row.warn);
+    gauge(ctx, x + 72, ry - 10, 128, 12, row.frac, row.color, row.warn, row.mark ?? null);
     ctx.textAlign = 'right';
     ctx.font = `700 25px ${FONT.mono}`;
     ctx.fillStyle = row.warn ? COLORS.red : COLORS.text;
     ctx.fillText(row.value, x + w - 12, ry + 5);
   });
-  const dy = y + 160;
+  const dy = y + 164;
   ctx.textAlign = 'left';
   ctx.font = `700 21px ${FONT.ui}`;
   ctx.fillStyle = COLORS.data;
@@ -95,6 +86,67 @@ export function drawResourcePanel(ctx, game, time) {
   ctx.fillText(String(expedition.dataUploaded), x + w - 62, dy + 5);
   ctx.font = `600 13px ${FONT.ui}`;
   ctx.fillText('SENT', x + w - 14, dy + 4);
+  drawRelayRoute(ctx, game, x, dy + 22, w);
+}
+
+/** The way back to safety: the nearest relay, how many jumps, what fuel and days it takes. */
+function drawRelayRoute(ctx, game, x, y, w) {
+  const route = routeToRelay(game);
+  ctx.fillStyle = 'rgba(120, 190, 230, 0.12)';
+  ctx.fillRect(x + 10, y, w - 20, 1);
+  ctx.textAlign = 'left';
+  ctx.font = `700 14px ${FONT.ui}`;
+  let text;
+  let color;
+  if (!route) {
+    text = 'NO KNOWN LANE TO A RELAY';
+    color = COLORS.red;
+  } else if (route.jumps === 0) {
+    text = 'RELAY IN THIS SYSTEM · DOCK TO SAVE DATA';
+    color = COLORS.green;
+  } else {
+    const short = route.fuel > game.ship.fuel;
+    text = `NEAREST RELAY ${route.jumps} JUMP${route.jumps > 1 ? 'S' : ''} · ${route.fuel} FUEL · ${route.days} DAYS`;
+    color = short ? COLORS.red : COLORS.cyan;
+  }
+  ctx.fillStyle = color;
+  ctx.fillText(text, x + 14, y + 24);
+}
+
+/** The survey service's three contracts: what each asks, how far along, what it pays. */
+export function drawContractsPanel(ctx, game) {
+  if (!game.contracts) return;
+  const { x, y, w, h } = CONTRACT_BOX;
+  panel(ctx, x, y, w, h, 'CONTRACTS', '02');
+  ctx.textAlign = 'right';
+  ctx.font = `600 13px ${FONT.ui}`;
+  ctx.fillStyle = COLORS.dim;
+  ctx.fillText(`${game.contracts.filter((c) => c.done).length}/3 DONE`, x + w - 14, y + 28);
+  game.contracts.forEach((c, i) => {
+    const cy = y + 54 + i * 37;
+    ctx.strokeStyle = c.done ? COLORS.green : 'rgba(127, 151, 173, 0.8)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 14, cy - 6, 14, 14);
+    if (c.done) {
+      ctx.beginPath();
+      ctx.moveTo(x + 17, cy + 1);
+      ctx.lineTo(x + 21, cy + 5);
+      ctx.lineTo(x + 26, cy - 3);
+      ctx.stroke();
+    }
+    ctx.textAlign = 'left';
+    ctx.font = `700 15px ${FONT.ui}`;
+    ctx.fillStyle = c.done ? COLORS.green : COLORS.text;
+    ctx.fillText(fitText(ctx, c.title, 200), x + 38, cy + 6);
+    ctx.textAlign = 'right';
+    ctx.font = `700 15px ${FONT.mono}`;
+    ctx.fillStyle = c.done ? COLORS.green : COLORS.amber;
+    ctx.fillText(c.done ? `+${c.reward}` : contractProgressText(c), x + w - 14, cy + 6);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.fillRect(x + 38, cy + 12, w - 52, 3);
+    ctx.fillStyle = c.done ? COLORS.green : COLORS.amber;
+    ctx.fillRect(x + 38, cy + 12, (w - 52) * Math.min(1, c.progress / c.goal), 3);
+  });
 }
 
 /** The system's name, star and depth, centred over the flight view. */
@@ -104,7 +156,7 @@ export function drawSystemHeader(ctx, game) {
   ctx.textAlign = 'center';
   ctx.font = `700 30px ${FONT.ui}`;
   ctx.fillStyle = COLORS.text;
-  ctx.fillText(`${system.name.toUpperCase()} SYSTEM`, cx, 44);
+  spacedText(ctx, `${system.name.toUpperCase()} SYSTEM`, cx, 44, 3);
   ctx.font = `600 15px ${FONT.ui}`;
   ctx.fillStyle = COLORS.dim;
   const scanned = system.bodies.filter((b) => b.scanned).length;
@@ -113,6 +165,7 @@ export function drawSystemHeader(ctx, game) {
   ctx.font = `700 15px ${FONT.ui}`;
   ctx.fillStyle = COLORS.amber;
   ctx.fillText(system.fullySurveyed ? `DATA x${system.multiplier} · FULLY SURVEYED` : `DATA x${system.multiplier} PER SCAN · SURVEY ALL FOR +25%`, cx, 90);
+  ruler(ctx, cx - 210, 102, 420, 'rgba(120, 190, 230, 0.35)', 10);
 }
 
 function entryIcon(ctx, entry, x, y) {
@@ -157,12 +210,13 @@ function entryIcon(ctx, entry, x, y) {
 /** The survey log: the latest finds, what each was worth and what it changed. */
 export function drawSurveyLog(ctx, game, highlightNewest = 0) {
   const { x, y, w, h } = LOG_BOX;
-  panel(ctx, x, y, w, h, 'SURVEY LOG');
+  panel(ctx, x, y, w, h, 'SURVEY LOG', '04');
   const finds = game.log.entries.filter((e) => e.kind !== 'event').length;
   ctx.textAlign = 'right';
   ctx.font = `600 14px ${FONT.ui}`;
   ctx.fillStyle = COLORS.dim;
-  ctx.fillText(`${finds} FINDS · ${game.expedition.uploads} UPLOADS`, x + w - 14, y + 28);
+  ctx.font = `600 13px ${FONT.mono}`;
+  ctx.fillText(`${finds} FINDS`, x + w - 14, y + 25);
   // Finds take two lines (name and worth, then what it changed); other events one short line.
   let ey = y + 44;
   const bottom = y + h - 6;
@@ -221,7 +275,7 @@ export function fitText(ctx, text, width) {
 /** The whole cluster in miniature: where you are, where you have been, what is out there. */
 export function drawMiniStarmap(ctx, game, time) {
   const { x, y, w, h } = MAP_BOX;
-  panel(ctx, x, y, w, h, 'CLUSTER MAP');
+  panel(ctx, x, y, w, h, 'CLUSTER MAP', '05');
   ctx.textAlign = 'right';
   ctx.font = `600 14px ${FONT.ui}`;
   ctx.fillStyle = COLORS.amber;
@@ -292,14 +346,10 @@ export function drawMiniStarmap(ctx, game, time) {
 export function drawSystemChart(ctx, game) {
   const { x, y, w, h } = CHART_BOX;
   const { system, ship } = game;
-  panel(ctx, x, y, w, h);
-  ctx.textAlign = 'left';
-  ctx.font = `700 13px ${FONT.ui}`;
-  ctx.fillStyle = COLORS.text;
-  ctx.fillText('SYSTEM CHART', x + 12, y + 20);
+  panel(ctx, x, y, w, h, 'CHART', '03');
   const cx = x + w / 2;
-  const cy = y + h / 2 + 8;
-  const scale = (w / 2 - 12) / system.edge;
+  const cy = y + h / 2 + 20;
+  const scale = (w / 2 - 26) / system.edge;
   ctx.strokeStyle = 'rgba(150, 180, 210, 0.18)';
   ctx.lineWidth = 1;
   for (const body of system.bodies) {
@@ -363,18 +413,7 @@ export function drawPromptBar(ctx, game, time, target) {
   if (ship.hazardName && Math.sin(time * 10) > -0.3) lines.unshift({ text: `WARNING: ${ship.hazardName} · HULL ${Math.round((ship.hull / ship.maxHull) * 100)}%`, color: COLORS.red });
   const shown = lines.slice(0, 2);
   shown.forEach((line, i) => {
-    const y = VIEW.height - 30 - (shown.length - 1 - i) * 38;
-    ctx.font = `700 17px ${FONT.ui}`;
-    const w = ctx.measureText(line.text).width + 32;
-    const cx = 576;
-    ctx.fillStyle = 'rgba(4, 10, 20, 0.85)';
-    ctx.fillRect(cx - w / 2, y - 21, w, 31);
-    ctx.strokeStyle = withAlpha(line.color.startsWith('#') ? line.color : '#7f97ad', 0.6);
-    ctx.lineWidth = 1;
-    ctx.strokeRect(cx - w / 2 + 0.5, y - 20.5, w - 1, 30);
-    ctx.fillStyle = line.color;
-    ctx.textAlign = 'center';
-    ctx.fillText(line.text, cx, y);
+    hintBar(ctx, line.text, 576, VIEW.height - 30 - (shown.length - 1 - i) * 40, line.color);
   });
 }
 
@@ -414,6 +453,7 @@ export function drawHud(ctx, game, time, target, logGlow) {
   drawSurveyLog(ctx, game, logGlow);
   drawMiniStarmap(ctx, game, time);
   drawSystemChart(ctx, game);
+  drawContractsPanel(ctx, game);
   drawToasts(ctx, game);
   if (!game.card) drawPromptBar(ctx, game, time, target);
 }

@@ -6,6 +6,7 @@ import { otherEnd, systemKnowledge } from './cluster-gen.js';
 import { currentDay } from './expedition.js';
 import { getSystem, jumpCheck } from './game.js';
 import { withAlpha } from './draw-space.js';
+import { plate, spacedText } from './ui-kit.js';
 
 const PANEL = { x: 992, y: 92, w: 272, h: 520 };
 
@@ -219,11 +220,7 @@ function drawNode(ctx, game, s, time, selected) {
 
 function drawInfoPanel(ctx, game, s) {
   const { x, y, w, h } = PANEL;
-  ctx.fillStyle = COLORS.panel;
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = COLORS.panelEdge;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  plate(ctx, x, y, w, h);
   ctx.textAlign = 'left';
   if (!s) {
     ctx.fillStyle = COLORS.dim;
@@ -360,10 +357,10 @@ export function drawStarmap(ctx, game, time, selectedId, hoverId) {
   ctx.textAlign = 'left';
   ctx.fillStyle = COLORS.text;
   ctx.font = `700 30px ${FONT.ui}`;
-  ctx.fillText('STAR MAP', 28, 46);
+  spacedText(ctx, 'STAR MAP', 28, 46, 3);
   ctx.font = `600 16px ${FONT.ui}`;
   ctx.fillStyle = COLORS.dim;
-  ctx.fillText('THE FARWAKE CLUSTER · FURTHER OUT, RICHER DATA', 180, 45);
+  ctx.fillText('THE FARWAKE CLUSTER · FURTHER OUT, RICHER DATA', 212, 45);
   const exp = game.expedition;
   ctx.textAlign = 'right';
   ctx.font = `700 20px ${FONT.mono}`;

@@ -13,6 +13,7 @@ import { createSurveyLog, logDiscovery, logEvent, markUploaded } from './survey-
 import { addSurveyData, advanceTime, checkExpeditionEnd, createExpedition, currentDay, recordRoute, uploadSurveyData } from './expedition.js';
 import { createParticles, spawnBrakePuff, spawnBurst, spawnExhaust, updateParticles } from './particles.js';
 import { findLandingTarget } from './landing.js';
+import { drawContracts, reportContractEvent } from './contracts.js';
 
 export const WARP_SECONDS = 1.7;
 
@@ -48,6 +49,7 @@ export function createGame(seed) {
     surfaceFx: [],
     skimming: false,
     tutorial: { thrusted: false, scanned: false, mapped: false },
+    contracts: drawContracts(seed),
   };
   enterSystem(game, cluster.homeId);
   logEvent(game.log, 1, 'Departed Wake Station', 'Find the source of the signal', 'event');
@@ -78,6 +80,7 @@ export function enterSystem(game, id) {
   game.particles.length = 0;
   game.scanner = createScanner();
   recordRoute(game.expedition, id);
+  if (game.contracts) reportContractEvent(game, { type: 'enter', system: info });
 }
 
 export function toast(game, text, tone = 'info') {
@@ -168,6 +171,7 @@ function updateSkim(game, holdingAction, dt) {
   body.skimmed += Math.max(room, 0.001);
   damageHull(game.ship, ACTIONS.skimHullPerSecond * dt);
   game.skimming = got > 0;
+  if (got > 0) reportContractEvent(game, { type: 'skim', amount: got });
   if (body.skimmed >= ACTIONS.skimLimit) {
     logEvent(game.log, currentDay(game.expedition), `Skimmed ${body.name}`, `+${ACTIONS.skimLimit} fuel`, 'fuel');
     toast(game, `${body.name.toUpperCase()} SKIMMED DRY`, 'fuel');
@@ -221,6 +225,9 @@ export function updateFlight(game, controls, dt) {
     spawnBurst(game.particles, scan.card.body.x, scan.card.body.y, game.rng, 60, 'discovery', 220);
     game.card = scan.card;
     game.sfx.push('discovery');
+    for (const c of reportContractEvent(game, { type: 'scan', body: scan.card.body })) {
+      scan.card.rewards.push(c.done ? { text: `CONTRACT DONE: +${c.reward} DATA`, tone: 'reveal' } : { text: `CONTRACT ${Math.floor(c.progress)}/${c.goal}: ${c.id.toUpperCase()}`, tone: 'reveal' });
+    }
     awardFullSurvey(game);
   }
   checkExpeditionEnd(expedition, ship);
@@ -237,6 +244,7 @@ function awardFullSurvey(game) {
   expedition.dataCargo += bonus;
   logEvent(game.log, currentDay(expedition), `${system.name} fully surveyed`, `+${bonus} data bonus`, 'data');
   game.card.rewards.push({ text: `SYSTEM FULLY SURVEYED: +${bonus} BONUS`, tone: 'reveal' });
+  reportContractEvent(game, { type: 'fullsurvey', system });
 }
 
 /** Keep (one of) the anomaly's upgrades. */

@@ -7,6 +7,7 @@ import { mapPoint } from './starmap.js';
 import { drawShipHull } from './draw-ship.js';
 import { PLANET_TYPES } from './config.js';
 import { UPGRADES } from './ship.js';
+import { plate } from './ui-kit.js';
 
 const CONTROLS = [
   ['W / ↑', 'Thrust'],
@@ -197,20 +198,11 @@ export function drawReportScreen(ctx, game, time, best) {
   ctx.fillText(outcome.line, 48, 142);
 
   const boxes = [
-    { x: 48, y: 172, w: 420, h: 300, title: 'ROUTE FLOWN' },
-    { x: 488, y: 172, w: 400, h: 470, title: 'BEST FINDS' },
-    { x: 908, y: 172, w: 326, h: 470, title: 'RATING' },
+    { x: 48, y: 172, w: 420, h: 300, title: 'ROUTE FLOWN', index: '01' },
+    { x: 488, y: 172, w: 400, h: 470, title: 'BEST FINDS', index: '02' },
+    { x: 908, y: 172, w: 326, h: 470, title: 'RATING', index: '03' },
   ];
-  for (const b of boxes) {
-    ctx.fillStyle = COLORS.panel;
-    ctx.fillRect(b.x, b.y, b.w, b.h);
-    ctx.strokeStyle = COLORS.panelEdge;
-    ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
-    ctx.fillStyle = COLORS.text;
-    ctx.font = `700 19px ${FONT.ui}`;
-    ctx.textAlign = 'left';
-    ctx.fillText(b.title, b.x + 16, b.y + 30);
-  }
+  for (const b of boxes) plate(ctx, b.x, b.y, b.w, b.h, b.title, b.index);
   drawRouteMap(ctx, game, 58, 210, 400, 250);
 
   const finds = bestFinds(game.log, 8);
@@ -267,10 +259,7 @@ export function drawReportScreen(ctx, game, time, best) {
   });
 
   // The ship as it came back: its upgrades, tanks and hull.
-  ctx.fillStyle = COLORS.panel;
-  ctx.fillRect(48, 490, 420, 152);
-  ctx.strokeStyle = COLORS.panelEdge;
-  ctx.strokeRect(48.5, 490.5, 419, 151);
+  plate(ctx, 48, 490, 420, 152);
   drawShipHull(ctx, 132, 566, -0.45, 2.1, { thrusting: true, boosting: false }, time);
   ctx.textAlign = 'left';
   ctx.fillStyle = COLORS.text;

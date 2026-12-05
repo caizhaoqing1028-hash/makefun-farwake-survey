@@ -9,6 +9,7 @@ import { surfaceDistance } from './scanner.js';
 import { addSurveyData, advanceTime, checkExpeditionEnd, currentDay } from './expedition.js';
 import { logDiscovery, logEvent } from './survey-log.js';
 import { EXPEDITION } from './config.js';
+import { reportContractEvent } from './contracts.js';
 
 export const LANDING = { range: 170, maxSpeed: 110, descentFuel: 6, ascentFuel: 5, descentDays: 0.5, winchDays: 1 };
 
@@ -136,6 +137,7 @@ function collectSample(game, site) {
     game.surfaceFx.push({ x: site.x, y: site.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: game.rng.range(0.5, 1.2), max: 1.2, size: game.rng.range(2, 5), spark: info.color });
   }
   game.sfx.push('discovery');
+  reportContractEvent(game, { type: 'sample', kind: site.kind });
   return find;
 }
 
