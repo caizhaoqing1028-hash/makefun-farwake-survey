@@ -119,7 +119,7 @@ export function drawShipHull(ctx, x, y, angle, scale, ship, time) {
 /** The ship in the flight view, with a soft halo so it never gets lost against a world. */
 export function drawShip(ctx, camera, ship, time) {
   const p = worldToScreen(camera, ship.x, ship.y);
-  const scale = Math.max(0.85, Math.min(1.3, camera.zoom * 1.35));
+  const scale = Math.max(1.15, Math.min(1.5, camera.zoom * 1.6));
   const halo = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 44 * scale);
   halo.addColorStop(0, 'rgba(79, 227, 255, 0.16)');
   halo.addColorStop(1, 'rgba(79, 227, 255, 0)');
