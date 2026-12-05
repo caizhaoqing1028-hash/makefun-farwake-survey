@@ -7,6 +7,7 @@ import { latestEntries } from './survey-log.js';
 import { mapPoint } from './starmap.js';
 import { systemKnowledge } from './cluster-gen.js';
 import { withAlpha } from './draw-space.js';
+import { SITE_KINDS } from './surface-gen.js';
 
 const LOG_BOX = { x: 952, y: 14, w: 314, h: 432 };
 const MAP_BOX = { x: 952, y: 456, w: 314, h: 250 };
@@ -125,6 +126,18 @@ function entryIcon(ctx, entry, x, y) {
     ctx.beginPath();
     ctx.arc(x, y, 11, 0, Math.PI * 2);
     ctx.fill();
+    return;
+  }
+  if (entry.kind === 'site') {
+    const site = SITE_KINDS[entry.type];
+    ctx.fillStyle = site ? site.color : COLORS.amber;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i += 1) ctx.lineTo(x + Math.cos((i * Math.PI) / 3) * 10, y + Math.sin((i * Math.PI) / 3) * 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
     return;
   }
   const color = { relic: COLORS.amber, anomaly: COLORS.violet, wreck: '#9aa6b2', signal: COLORS.cyan, event: TONES[entry.tone] ?? COLORS.dim }[entry.kind] ?? COLORS.dim;
@@ -335,6 +348,11 @@ export function drawPromptBar(ctx, game, time, target) {
   const lines = [];
   if (game.ship.fuel < 0.5 && !game.action) lines.push({ text: 'TANKS DRY · DRIFT TO ICE OR A RELAY, OR PRESS [R] TO CALL A TOW', color: COLORS.red });
   if (game.action) lines.push({ text: game.action.ready ? `[E] ${game.action.label}` : `${game.action.why} · ${game.action.label}`, color: game.action.ready ? COLORS.amber : COLORS.dim });
+  const landing = game.landing;
+  if (landing && lines.length < 2) {
+    const name = landing.body.name.toUpperCase();
+    lines.push(landing.ready ? { text: `[L] LAND ON ${name}: ROVER SURVEY`, color: COLORS.green } : { text: `${landing.why} · LAND ON ${name}`, color: COLORS.dim });
+  }
   if (target && !scanner.holding) lines.push({ text: `HOLD [SPACE] TO SCAN ${target.name.toUpperCase()}`, color: COLORS.cyan });
   if (lines.length === 0 && !scanner.holding && game.expedition.route.length < 2) {
     const t = game.tutorial;

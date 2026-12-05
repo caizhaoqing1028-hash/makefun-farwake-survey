@@ -12,6 +12,7 @@ import { createScanner, surfaceDistance, updateScanner } from './scanner.js';
 import { createSurveyLog, logDiscovery, logEvent, markUploaded } from './survey-log.js';
 import { addSurveyData, advanceTime, checkExpeditionEnd, createExpedition, currentDay, recordRoute, uploadSurveyData } from './expedition.js';
 import { createParticles, spawnBrakePuff, spawnBurst, spawnExhaust, updateParticles } from './particles.js';
+import { findLandingTarget } from './landing.js';
 
 export const WARP_SECONDS = 1.7;
 
@@ -41,6 +42,10 @@ export function createGame(seed) {
     starmapPing: -1,
     selectedSystemId: -1,
     action: null,
+    landing: null,
+    surface: null,
+    rover: null,
+    surfaceFx: [],
     skimming: false,
     tutorial: { thrusted: false, scanned: false, mapped: false },
   };
@@ -129,7 +134,8 @@ export function useContextAction(game) {
     advanceTime(expedition, EXPEDITION.dockDays);
     logEvent(log, day, `Docked at ${body.name}`, `Uploaded ${uploaded} data`, 'upload');
     toast(game, `DATA UPLOADED: ${uploaded}`, 'data');
-    if (fuel > 0.5 || hull > 0.5) toast(game, `+${Math.round(fuel)} FUEL  +${Math.round(hull)} HULL`, 'fuel');
+    const topUp = [fuel > 0.5 ? `+${Math.round(fuel)} FUEL` : '', hull > 0.5 ? `+${Math.round(hull)} HULL` : ''].filter(Boolean).join('  ');
+    if (topUp) toast(game, topUp, 'fuel');
     game.sfx.push('upload');
   } else if (action.kind === 'harvest') {
     body.harvested = true;
@@ -200,6 +206,7 @@ export function updateFlight(game, controls, dt) {
 
   advanceTime(expedition, dt / EXPEDITION.secondsPerDay);
   game.action = findContextAction(game);
+  game.landing = findLandingTarget(game);
   updateSkim(game, controls.action, dt);
 
   const scan = updateScanner(game, controls.scan, dt);

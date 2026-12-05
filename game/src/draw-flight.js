@@ -8,7 +8,8 @@ import { drawPlanet } from './draw-planets.js';
 import { drawAnomaly, drawRelic, drawSignalSource, drawStation, drawWreck } from './draw-sites.js';
 import { drawParticles, drawShip, drawTrajectory, drawWake } from './draw-ship.js';
 import { readingsShown } from './scanner.js';
-import { discoveryInfo } from './discoveries.js';
+import { discoveryInfo, discoveryValue } from './discoveries.js';
+import { isLandable, openSites } from './landing.js';
 
 const KIND_TAG = { station: 'RELAY', relic: 'RELIC', anomaly: 'ANOMALY', wreck: 'WRECK', signal: 'SIGNAL' };
 
@@ -27,25 +28,40 @@ function drawBody(ctx, body, camera, time, scanner, decoded) {
   return { ...p, r, visible: true };
 }
 
-/** Name tag under a world: name, and SURVEYED or a ? until scanned. */
-function drawBodyTag(ctx, body, p, scanning) {
+/**
+ * Name tag under a world: its name on a dark plate, then one line saying what it is worth or
+ * offers: the data a scan would bring before it is scanned, a relay's services, LANDABLE once a
+ * scan has found ground with sites still waiting.
+ */
+function drawBodyTag(ctx, body, p, scanning, system) {
   if (body.kind === 'moon' && p.r < 7 && !body.scanned) return;
-  const y = p.y + p.r * (body.rings ? 1.05 : 1) + (scanning ? 50 : 20);
-  ctx.textAlign = 'center';
-  ctx.font = `600 ${body.kind === 'moon' ? 13 : 15}px ${FONT.ui}`;
-  ctx.fillStyle = 'rgba(3, 6, 12, 0.7)';
-  const label = body.name.toUpperCase();
-  const w = ctx.measureText(label).width + 12;
-  ctx.fillRect(p.x - w / 2, y - 14, w, 19);
-  ctx.fillStyle = body.kind === 'station' ? COLORS.amber : body.scanned ? COLORS.text : '#aab9c8';
-  ctx.fillText(label, p.x, y);
-  ctx.font = `600 12px ${FONT.ui}`;
+  const y = p.y + p.r * (body.rings ? 1.05 : 1) + (scanning ? 50 : 22);
   let tag;
-  if (body.kind === 'station') tag = { text: 'RELAY · UPLOAD DATA', color: COLORS.amber };
+  if (body.kind === 'station') tag = { text: 'RELAY · UPLOAD · REFUEL', color: COLORS.amber };
+  else if (body.scanned && isLandable(body) && openSites(body) !== 0) tag = { text: `✓ ${discoveryInfo(body).label} · LANDABLE`, color: COLORS.green };
   else if (body.scanned) tag = { text: `✓ ${discoveryInfo(body).label}`, color: COLORS.cyan };
-  else tag = { text: KIND_TAG[body.kind] ? `? ${KIND_TAG[body.kind]}` : '? UNSURVEYED', color: COLORS.amber };
+  else tag = { text: `? ${KIND_TAG[body.kind] ?? 'UNSURVEYED'} · +${discoveryValue(body, system)} DATA`, color: COLORS.amber };
+  ctx.textAlign = 'center';
+  ctx.font = `700 ${body.kind === 'moon' ? 14 : 16}px ${FONT.ui}`;
+  const label = body.name.toUpperCase();
+  ctx.font = `700 13px ${FONT.ui}`;
+  const tagW = ctx.measureText(tag.text).width;
+  ctx.font = `700 ${body.kind === 'moon' ? 14 : 16}px ${FONT.ui}`;
+  const w = Math.max(ctx.measureText(label).width, tagW) + 18;
+  ctx.fillStyle = 'rgba(3, 7, 14, 0.78)';
+  ctx.beginPath();
+  ctx.roundRect(p.x - w / 2, y - 16, w, 38, 5);
+  ctx.fill();
+  ctx.strokeStyle = tag.color;
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = body.kind === 'station' ? COLORS.amber : COLORS.text;
+  ctx.fillText(label, p.x, y);
+  ctx.font = `700 13px ${FONT.ui}`;
   ctx.fillStyle = tag.color;
-  ctx.fillText(tag.text, p.x, y + 15);
+  ctx.fillText(tag.text, p.x, y + 16);
 }
 
 /** The scan: rings out from the ship, a beam, brackets and progress on the target, and readings. */
@@ -95,7 +111,11 @@ function drawScan(ctx, game, camera, time, screenOf) {
     ctx.arc(tp.x, tp.y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * scanner.progress);
     ctx.stroke();
     drawBrackets(ctx, tp.x, tp.y, rr + 12, time);
-    drawReadings(ctx, scanner, target, tp, rr, shipP);
+    const obstacles = system.bodies.filter((b) => b !== target).map((b) => {
+      const p = screenOf(b);
+      return { x: p.x - p.r - 70, y: p.y - p.r - 10, w: p.r * 2 + 140, h: p.r * 2 + 70 };
+    });
+    drawReadings(ctx, scanner, target, tp, rr, shipP, obstacles);
   } else {
     const locked = system.bodies[scanner.lockId];
     if (locked) {
@@ -122,25 +142,32 @@ function drawBrackets(ctx, x, y, r, time, color = COLORS.cyan) {
   }
 }
 
-function drawReadings(ctx, scanner, target, tp, rr, shipP) {
+function drawReadings(ctx, scanner, target, tp, rr, shipP, obstacles) {
   const w = 270;
   const h = 150;
-  // Beside the target but clear of the ship: try right, left, above, below.
+  // Beside the target, in the spot that covers the least: never the ship, as few worlds and
+  // name tags as possible, and inside the free part of the screen.
   const spots = [
     { x: tp.x + rr + 34, y: tp.y - h / 2 - 30 },
     { x: tp.x - rr - 34 - w, y: tp.y - h / 2 - 30 },
     { x: tp.x - w / 2, y: tp.y - rr - 40 - h },
-    { x: tp.x - w / 2, y: tp.y + rr + 60 },
+    { x: tp.x - w / 2, y: tp.y + rr + 70 },
     { x: tp.x - rr - w, y: tp.y - rr - h },
     { x: tp.x + rr, y: tp.y - rr - h },
     { x: tp.x - rr - w, y: tp.y + rr },
+    { x: tp.x + rr, y: tp.y + rr },
   ];
-  const clearOfShip = (p) => !(shipP.x > p.x - 50 && shipP.x < p.x + w + 50 && shipP.y > p.y - 50 && shipP.y < p.y + h + 50);
-  const inView = (p) => p.x >= 12 && p.x + w <= 940 && p.y >= 104 && p.y + h <= VIEW.height - 70;
-  const spot = spots.find((p) => inView(p) && clearOfShip(p)) ?? spots.find(inView) ?? spots[0];
+  const overlap = (p, o) => Math.max(0, Math.min(p.x + w, o.x + o.w) - Math.max(p.x, o.x)) * Math.max(0, Math.min(p.y + h, o.y + o.h) - Math.max(p.y, o.y));
+  const cost = (p) => {
+    if (p.x < 12 || p.x + w > 940 || p.y < 104 || p.y + h > VIEW.height - 64) return Infinity;
+    let c = overlap(p, { x: shipP.x - 60, y: shipP.y - 60, w: 120, h: 120 }) * 50;
+    for (const o of obstacles) c += overlap(p, o);
+    return c;
+  };
+  const spot = spots.reduce((best, p) => (cost(p) < cost(best) ? p : best), spots[0]);
   const x = Math.min(940 - w, Math.max(12, spot.x));
-  const y = Math.min(VIEW.height - h - 70, Math.max(104, spot.y));
-  ctx.fillStyle = 'rgba(4, 18, 30, 0.84)';
+  const y = Math.min(VIEW.height - h - 64, Math.max(104, spot.y));
+  ctx.fillStyle = 'rgba(4, 16, 28, 0.96)';
   ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = COLORS.cyan;
   ctx.lineWidth = 1.5;
@@ -242,7 +269,7 @@ export function drawFlightScene(ctx, game, camera, view, time, plan, quiet = fal
   for (const body of order) placed.set(body.id, drawBody(ctx, body, camera, time, game.scanner, decoded));
   for (const body of order) {
     const p = placed.get(body.id);
-    if (p.visible && !quiet) drawBodyTag(ctx, body, p, game.scanner.targetId === body.id && game.scanner.progress > 0);
+    if (p.visible && !quiet) drawBodyTag(ctx, body, p, game.scanner.targetId === body.id && game.scanner.progress > 0, system);
   }
   if (!quiet) {
     drawScannerRange(ctx, camera, game.ship, game.scanner, time);

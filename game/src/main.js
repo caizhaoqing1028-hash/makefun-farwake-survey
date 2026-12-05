@@ -20,6 +20,10 @@ import { createSound } from './sound.js';
 import { loadBest, saveBest } from './save.js';
 import { stageShot, stageTitleScene } from './shots.js';
 import { SHIP } from './config.js';
+import { LANDING, atLander, landOn, liftOff, updateSurface, winchRover } from './landing.js';
+import { drawSurfaceScene } from './draw-surface.js';
+import { drawSurfaceHud } from './surface-hud.js';
+import { nearestOpenSite } from './rover.js';
 
 const MAX_FRAME = 0.25;
 const params = new URLSearchParams(window.location.search);
@@ -71,9 +75,16 @@ function render(state) {
   ensureNebula(game);
   const flying = mode === 'flight' || mode === 'card' || mode === 'paused';
   const plan = flying && !state.hidePlan ? planTrajectory(game.ship, game.system) : null;
-  if (mode === 'starmap' || mode === 'report') drawSky(ctx, view.starfield, view.nebula, camera.x, camera.y);
+  const onSurface = game.surface && (mode === 'surface' || mode === 'paused');
+  if (onSurface) {
+    drawSurfaceScene(ctx, game, time, nearestOpenSite(game.surface, game.rover));
+    drawSurfaceHud(ctx, game, time, state.logGlow ?? 0);
+    if (mode === 'paused') drawPauseScreen(ctx);
+  } else if (mode === 'starmap' || mode === 'report') drawSky(ctx, view.starfield, view.nebula, camera.x, camera.y);
   else drawFlightScene(ctx, game, camera, view, time, plan, mode === 'title');
-  if (mode === 'title') {
+  if (onSurface) {
+    // The surface and its instruments are drawn above.
+  } else if (mode === 'title') {
     drawTitleScreen(ctx, time, state.best);
   } else if (mode === 'starmap') {
     drawStarmap(ctx, game, time, state.selectedId, state.hoverId);
@@ -85,6 +96,10 @@ function render(state) {
     if (mode === 'card' && game.card) drawDiscoveryCard(ctx, game.card, time, state.cardAge ?? 1, game.expedition.signalDecoded);
     if (mode === 'warp' && game.warp) drawWarp(ctx, game.warp, game.cluster.systems[game.warp.to].name, createRng(hashSeed('warp', Math.floor(time * 30))));
     if (mode === 'paused') drawPauseScreen(ctx);
+  }
+  if (state.fade > 0) {
+    ctx.fillStyle = `rgba(230, 240, 255, ${Math.min(1, state.fade) * 0.85})`;
+    ctx.fillRect(0, 0, VIEW.width, VIEW.height);
   }
   ctx.restore();
 }
@@ -179,8 +194,13 @@ function runGame() {
             state.selectedId = game.starmapPing >= 0 ? game.starmapPing : -1;
             game.tutorial.mapped = true;
             sound.play('click');
-          } else if (code === 'KeyP' || code === 'Escape' || code === 'KeyH') state.mode = 'paused';
-          else if (code === 'KeyE') {
+          } else if (code === 'KeyP' || code === 'Escape' || code === 'KeyH') pause();
+          else if (code === 'KeyL' && game.landing && game.landing.ready) {
+            landOn(game, game.landing.body);
+            state.mode = 'surface';
+            state.fade = 1;
+            announce(`Landed on ${game.surface.body.name}. Drive to a site and hold Space to drill.`);
+          } else if (code === 'KeyE') {
             if (useContextAction(game)) announce('Action done.');
           } else if (code === 'KeyR' && isStranded(game)) {
             callTow(game.expedition);
@@ -232,8 +252,24 @@ function runGame() {
           }
         }
         break;
+      case 'surface':
+        for (const code of presses) {
+          if (code === 'KeyP' || code === 'Escape' || code === 'KeyH') pause();
+          else if (code === 'KeyE' && atLander(game.surface, game.rover) && game.ship.fuel >= LANDING.ascentFuel) {
+            liftOff(game);
+            state.mode = 'flight';
+            state.fade = 1;
+            snapCamera(camera, game.ship);
+            announce('Back in orbit.');
+          } else if (code === 'KeyR' && game.rover.battery <= 0) winchRover(game);
+          else if (code === 'KeyR' && atLander(game.surface, game.rover) && game.ship.fuel < LANDING.ascentFuel) {
+            callTow(game.expedition);
+            endExpedition();
+          }
+        }
+        break;
       case 'paused':
-        if (presses.some((c) => c === 'KeyP' || c === 'Escape' || c === 'KeyH' || c === 'Space')) state.mode = 'flight';
+        if (presses.some((c) => c === 'KeyP' || c === 'Escape' || c === 'KeyH' || c === 'Space')) state.mode = state.pausedFrom ?? 'flight';
         break;
       case 'report':
         if (presses.some((c) => c === 'Space' || c === 'Enter') && state.reportAge > 1) {
@@ -244,6 +280,21 @@ function runGame() {
       default:
         break;
     }
+  }
+
+  function pause() {
+    state.pausedFrom = state.mode;
+    state.mode = 'paused';
+  }
+
+  function stepSurface() {
+    const find = updateSurface(game, input.controls(), STEP);
+    if (find) {
+      state.logGlow = 1;
+      toast(game, `${find.label}: +${find.value} DATA`, 'data');
+      announce(`Sampled ${find.title}. Plus ${find.value} data.`);
+    }
+    if (game.expedition.outcome) endExpedition();
   }
 
   function stepFlight() {
@@ -273,13 +324,15 @@ function runGame() {
     const wheel = input.takeWheel();
     if (wheel && state.mode === 'flight') zoomCamera(camera, wheel);
 
-    if (state.mode === 'flight') {
+    if (state.mode === 'flight' || state.mode === 'surface') {
       accumulator += dt;
-      while (accumulator >= STEP && state.mode === 'flight') {
-        stepFlight();
+      while (accumulator >= STEP && (state.mode === 'flight' || state.mode === 'surface')) {
+        if (state.mode === 'flight') stepFlight();
+        else stepSurface();
         accumulator -= STEP;
       }
     } else accumulator = 0;
+    state.fade = Math.max(0, (state.fade ?? 0) - dt * 1.6);
 
     if (state.mode === 'title') {
       game.system.time += dt;
@@ -305,11 +358,11 @@ function runGame() {
 
     for (const name of game.sfx.splice(0, game.sfx.length)) sound.play(name);
     sound.update(dt, {
-      thrust: state.mode === 'flight' && game.ship.thrusting,
+      thrust: (state.mode === 'flight' && game.ship.thrusting) || (state.mode === 'surface' && Math.abs(game.rover.speed) > 20),
       boost: game.ship.boosting,
       skim: state.mode === 'flight' && game.skimming,
-      scanning: state.mode === 'flight' && game.scanner.holding,
-      scanProgress: game.scanner.progress,
+      scanning: (state.mode === 'flight' && game.scanner.holding) || (state.mode === 'surface' && game.rover.sampling),
+      scanProgress: state.mode === 'surface' ? game.rover.sampleProgress : game.scanner.progress,
     });
     state.game = game;
     render(state);
@@ -318,7 +371,7 @@ function runGame() {
   if (params.has('debug')) window.__farwake = state;
   window.addEventListener('resize', resize);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && state.mode === 'flight') state.mode = 'paused';
+    if (document.hidden && (state.mode === 'flight' || state.mode === 'surface')) pause();
   });
   getSystem(game, game.system.id);
   placeTitleShip();

@@ -9,6 +9,7 @@ import { bodyPositionAt } from './system-gen.js';
 import { beginJump, chooseUpgrade, createGame, dismissCard, jumpCheck, updateFlight, updateWarp, useContextAction } from './game.js';
 import { createCamera, snapCamera } from './camera.js';
 import { jumpFuelCost } from './ship.js';
+import { isLandable, landOn, updateSurface } from './landing.js';
 
 const IDLE = { turn: 0, thrust: false, boost: false, brake: false, scan: false, action: false };
 
@@ -150,11 +151,19 @@ function openingRun(game) {
   return { hidden, gateId };
 }
 
+export { openingRun as stageOpeningRun };
+
 /** Cover: mid-scan of a beautiful world, engine lit, path bending round the gravity well. */
 function stageFlight(game, camera) {
   openingRun(game);
-  const subject = pickSubject(game.system);
+  const subject = pickCoverSubject(game.system);
   const { ship, system } = game;
+  // Survey the landable moon or world nearest the subject first: it shows as LANDABLE.
+  const landable = system.bodies
+    .filter((b) => isLandable(b) && !b.scanned && b !== subject)
+    .sort((a, b) => Math.hypot(a.x - subject.x, a.y - subject.y) - Math.hypot(b.x - subject.x, b.y - subject.y))[0];
+  if (landable) surveyBody(game, landable);
+  game.toasts = [];
   // Come in on the world's left, slow and low, falling round it: the predicted path curls under it.
   const next = bodyPositionAt(system, subject, system.time + 0.05);
   const d = subject.radius + 115;
@@ -168,10 +177,32 @@ function stageFlight(game, camera) {
     ship.angle = Math.atan2(ship.vy, ship.vx) - 0.25;
     updateFlight(game, { ...IDLE, scan: true, thrust: game.scanner.progress > 0.56 }, STEP);
   }
-  camera.zoom = 0.95;
-  camera.x = subject.x + 10;
-  camera.y = subject.y - 64;
+  // Frame the world together with its neighbours.
+  const near = system.bodies.filter((b) => Math.abs(b.x - subject.x) < 520 && Math.abs(b.y - subject.y) < 300);
+  const xs = near.map((b) => b.x).concat(ship.x);
+  const ys = near.map((b) => b.y).concat(ship.y);
+  camera.zoom = 0.76;
+  camera.x = (Math.min(...xs) + Math.max(...xs)) / 2 - 40;
+  camera.y = (Math.min(...ys) + Math.max(...ys)) / 2 - 10;
+  game.toasts = [];
   return { mode: 'flight', logGlow: 0 };
+}
+
+/** The unscanned world with the most worth seeing around it: moons, sites, other worlds, rings. */
+function pickCoverSubject(system) {
+  let best = null;
+  let bestScore = -1;
+  for (const focus of system.bodies) {
+    if (focus.kind !== 'planet' || focus.scanned) continue;
+    const near = system.bodies.filter((b) => b !== focus && Math.abs(b.x - focus.x) < 520 && Math.abs(b.y - focus.y) < 300);
+    const sites = near.some((b) => ['station', 'relic', 'anomaly', 'wreck'].includes(b.kind)) ? 2 : 0;
+    const score = near.length + (focus.rings ? 3 : 0) + (focus.radius > 60 ? 2 : 0) + sites + new Set(near.map((b) => b.kind)).size;
+    if (score > bestScore) {
+      best = focus;
+      bestScore = score;
+    }
+  }
+  return best ?? pickSubject(system);
 }
 
 /** The star map after the relic: route flown, fog ahead, the hidden system lit up. */
@@ -206,6 +237,43 @@ function stageAnomaly(game, camera) {
   const card = surveyBody(game, anomaly, true);
   snapCamera(camera, game.ship);
   return { mode: 'card', cardAge: 2, logGlow: 1, card };
+}
+
+/** Drive the rover with its own controls to `site` and drill it (to `stopAt` progress, 1 = done). */
+function driveAndDrill(game, site, stopAt = 1) {
+  const rover = game.rover;
+  for (let i = 0; i < 60 * 40; i += 1) {
+    const dx = site.x - rover.x;
+    const dy = site.y - rover.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 36 && Math.abs(rover.speed) < 30) break;
+    let diff = Math.atan2(dy, dx) - rover.angle;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    const slow = d < 90 && rover.speed > 45;
+    updateSurface(game, { ...IDLE, turn: diff > 0.08 ? 1 : diff < -0.08 ? -1 : 0, thrust: !slow && Math.abs(diff) < 0.7, brake: slow }, STEP);
+  }
+  for (let i = 0; i < 60 * 4 && !site.sampled; i += 1) {
+    updateSurface(game, { ...IDLE, scan: true, brake: Math.abs(game.rover.speed) > 5 }, STEP);
+    if (stopAt < 1 && game.rover.sampleProgress >= stopAt) break;
+  }
+}
+
+const SURFACE_PREFERENCE = ['crystal', 'lava', 'ice', 'jungle', 'desert', 'iceMoon', 'rocky'];
+
+/** On the ground: the rover between sites on a world it landed on, drilling its third sample. */
+function stageSurface(game, camera) {
+  openingRun(game);
+  const landables = game.system.bodies.filter(isLandable);
+  landables.sort((a, b) => SURFACE_PREFERENCE.indexOf(a.type) - SURFACE_PREFERENCE.indexOf(b.type));
+  const world = landables[0];
+  if (!world.scanned) surveyBody(game, world);
+  landOn(game, world);
+  const order = game.surface.sites.slice().sort((a, b) => Math.hypot(a.x - game.surface.lander.x, a.y - game.surface.lander.y) - Math.hypot(b.x - game.surface.lander.x, b.y - game.surface.lander.y));
+  driveAndDrill(game, order[0]);
+  driveAndDrill(game, order[1]);
+  driveAndDrill(game, order[2], 0.6);
+  snapCamera(camera, game.ship);
+  return { mode: 'surface', logGlow: 0.6 };
 }
 
 /** The end of a winning run: decoded, home by the fold lane, uploaded, rated. */
@@ -246,7 +314,7 @@ export function stageTitleScene(game, camera) {
   return { mode: 'title' };
 }
 
-const SCENES = { title: stageTitleScene, anomaly: stageAnomaly, flight: stageFlight, starmap: stageStarmap, discovery: stageDiscovery, report: stageReport };
+const SCENES = { title: stageTitleScene, anomaly: stageAnomaly, surface: stageSurface, flight: stageFlight, starmap: stageStarmap, discovery: stageDiscovery, report: stageReport };
 
 /** Build the named scene for `seed`; returns the state main.js renders. */
 export function stageShot(name, seed) {

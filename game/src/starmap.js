@@ -308,6 +308,30 @@ function drawInfoPanel(ctx, game, s) {
   ctx.fillText(check.ok ? 'JUMP  [ENTER]' : check.why, bx + bw / 2, by + 109);
 }
 
+/** What the map's marks mean, along its bottom edge. */
+function drawLegend(ctx, x, y) {
+  const items = [
+    { draw: (lx) => { ctx.strokeStyle = COLORS.amber; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(lx, y); ctx.lineTo(lx + 30, y); ctx.stroke(); }, text: 'ROUTE FLOWN' },
+    { draw: (lx) => { ctx.strokeStyle = 'rgba(150, 180, 210, 0.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(lx, y); ctx.lineTo(lx + 30, y); ctx.stroke(); }, text: 'JUMP LANE · FUEL · DAYS' },
+    { draw: (lx) => { ctx.strokeStyle = COLORS.violet; ctx.lineWidth = 2; ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.moveTo(lx, y); ctx.lineTo(lx + 30, y); ctx.stroke(); ctx.setLineDash([]); }, text: 'LANE A RELIC REVEALED' },
+    { draw: (lx) => { ctx.fillStyle = 'rgba(200, 215, 230, 0.8)'; ctx.font = `700 18px ${FONT.ui}`; ctx.textAlign = 'center'; ctx.fillText('?', lx + 15, y + 6); }, text: 'UNCHARTED' },
+    { draw: (lx) => { ctx.fillStyle = COLORS.amber; ctx.font = `700 14px ${FONT.ui}`; ctx.textAlign = 'center'; ctx.fillText('x3', lx + 15, y + 5); }, text: 'DATA PER SCAN: DEEPER PAYS MORE' },
+  ];
+  ctx.save();
+  ctx.fillStyle = 'rgba(6, 12, 22, 0.75)';
+  ctx.fillRect(x - 12, y - 20, 944, 40);
+  let lx = x;
+  for (const item of items) {
+    item.draw(lx);
+    ctx.textAlign = 'left';
+    ctx.font = `600 13px ${FONT.ui}`;
+    ctx.fillStyle = COLORS.dim;
+    ctx.fillText(item.text, lx + 38, y + 5);
+    lx += 38 + ctx.measureText(item.text).width + 26;
+  }
+  ctx.restore();
+}
+
 /** The jump button's box (for clicks). */
 export function jumpButtonRect() {
   return { x: PANEL.x + 16, y: PANEL.y + PANEL.h - 150 + 76, w: PANEL.w - 32, h: 52 };
@@ -385,6 +409,7 @@ export function drawStarmap(ctx, game, time, selectedId, hoverId) {
   for (const s of cluster.systems) if (!s.hidden) drawNode(ctx, game, s, time, s.id === selectedId);
   drawInfoPanel(ctx, game, focusId >= 0 ? cluster.systems[focusId] : null);
 
+  drawLegend(ctx, 28, 628);
   ctx.textAlign = 'center';
   ctx.font = `600 15px ${FONT.ui}`;
   ctx.fillStyle = COLORS.dim;

@@ -1,6 +1,6 @@
 [
-  { "name": "1-flight.jpg", "query": "?shot=flight&seed=7" },
-  { "name": "2-starmap.jpg", "query": "?shot=starmap&seed=7" },
-  { "name": "3-discovery.jpg", "query": "?shot=discovery&seed=7" },
-  { "name": "4-report.jpg", "query": "?shot=report&seed=7" }
+  { "name": "1-flight.jpg", "query": "?shot=flight&seed=79" },
+  { "name": "2-surface.jpg", "query": "?shot=surface&seed=7" },
+  { "name": "3-starmap.jpg", "query": "?shot=starmap&seed=79" },
+  { "name": "4-discovery.jpg", "query": "?shot=discovery&seed=79" }
 ]

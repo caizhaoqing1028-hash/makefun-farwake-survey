@@ -138,6 +138,11 @@ export function createSound() {
         noiseBurst(t, 1.6, 200, 0.5, 4000);
         tone(80, t, 1.5, 'sawtooth', 0.08, 900);
         break;
+      case 'land':
+        noiseBurst(t, 1.5, 1600, 0.45, 140);
+        tone(320, t, 1.3, 'sawtooth', 0.06, 70);
+        tone(55, t + 1.2, 0.5, 'sine', 0.3, 40);
+        break;
       case 'impact':
         noiseBurst(t, 0.35, 160, 0.7);
         tone(70, t, 0.3, 'sine', 0.3, 40);
