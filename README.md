@@ -18,6 +18,11 @@ keeps repeating a signal. You have **40 days** and one tank.
 - **Routes are decisions**: every jump lane costs fuel and days; deeper systems multiply the data
   each scan earns (x1 at home to x4 at the signal, x3.5 in the hidden system); surveying every body
   in a system pays a 25% bonus.
+- **Land and drive**: worlds with solid ground (rock, dunes, ice, lava, crystal, jungle) can be
+  landed on once scanned. A six-wheeled rover drives the generated surface, with its own battery,
+  to mineral veins, ice lenses, ancient ruins, crashed probes and living colonies, and drills
+  each for data, fuel or hull, past lava pools, radiation fields, crevasses and dust storms.
+  Descent and climb cost fuel, and the clock keeps running on the ground.
 - **Data is only safe once uploaded** at a relay station. Lose the hull, run dry or hit day 40 and
   whatever is still in the ship's memory is lost. Decode the signal and upload it to win.
 
@@ -35,6 +40,7 @@ and every sound is synthesised with WebAudio. No images, audio files, fonts or l
 | Space / right mouse | Hold to scan |
 | Left click | Lock a scan target |
 | E | Dock (upload, refuel, repair) · harvest ice · hold to skim a gas giant · salvage |
+| L | Land on a scanned world (then W A S D drive, hold Space to drill, E at the lander lifts off, R winches a flat rover home) |
 | M | Star map and jumps (the clock stops while you plan) |
 | Mouse wheel | Zoom |
 | P / Esc | Pause · N: sound on/off |
@@ -45,7 +51,7 @@ and every sound is synthesised with WebAudio. No images, audio files, fonts or l
 node serve.ts            # serves game/ on http://localhost:8080
 ```
 
-`?seed=N` fixes the cluster. `?shot=flight|starmap|discovery|report` stages a screenshot scene by
+`?seed=N` fixes the cluster. `?shot=flight|surface|starmap|discovery|report` stages a screenshot scene by
 playing a real expedition forward with the game's own rules; `node tools/take-shots.mjs` renders
 the four scenes in shots.json with headless Chrome into screenshots/.
 
@@ -64,6 +70,11 @@ game/src/discoveries.js         what each find is, is worth and changes
 game/src/survey-log.js          the log of finds and events
 game/src/expedition.js          days, data upload, endings, score and rating
 game/src/starmap.js             the star map view and jump planning
+game/src/surface-gen.js         a world's surface: height field, sites, hazards, boulders
+game/src/rover.js               the rover: driving, battery, tracks, drilling
+game/src/landing.js             descent, the surface step, lift-off, the winch
+game/src/draw-surface.js,       drawing the ground, hazards, lander, sites and rover,
+  surface-hud.js                  and the instruments on the surface
 game/src/draw-*.js, hud.js,     drawing: sky, star, planets, sites, ship, flight scene,
   discovery-card.js, screens.js   instruments, discovery card, title, warp, report
 game/src/sound.js               WebAudio synthesis

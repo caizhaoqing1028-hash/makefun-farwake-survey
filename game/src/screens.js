@@ -16,6 +16,8 @@ const CONTROLS = [
   ['SPACE / RMB', 'Hold to scan'],
   ['LEFT CLICK', 'Lock a target'],
   ['E', 'Dock · harvest · skim · salvage'],
+  ['L', 'Land on a scanned world'],
+  ['ON THE GROUND', 'Drive W A S D · drill SPACE · lift off E'],
   ['M', 'Star map and jumps'],
   ['WHEEL', 'Zoom'],
   ['P · H · ESC', 'Pause, help · N: sound'],
@@ -60,7 +62,7 @@ export function drawTitleScreen(ctx, time, best) {
   const lines = [
     'No one has charted the Farwake Cluster. Something deep inside',
     'it keeps repeating a signal. You have 40 days and one tank.',
-    'Scan worlds, upload data at relays, find the source, come home.',
+    'Scan worlds, land the rover, upload data at relays, find the source.',
   ];
   lines.forEach((line, i) => ctx.fillText(line, 64, 232 + i * 30));
   drawControls(ctx, 64, 352, 2);
@@ -247,7 +249,7 @@ export function drawReportScreen(ctx, game, time, best) {
   const stats = [
     ['DATA UPLOADED', String(exp.dataUploaded), COLORS.green],
     ['DATA LOST', String(exp.dataCargo), exp.dataCargo > 0 && !outcome.win ? COLORS.red : COLORS.dim],
-    ['WORLDS SURVEYED', String(exp.scans), COLORS.text],
+    ['FINDS LOGGED', String(exp.scans), COLORS.text],
     ['SYSTEMS VISITED', String(new Set(exp.route).size), COLORS.text],
     ['DAYS', `${currentDay(exp)}/${exp.maxDays}`, COLORS.day],
     ['FINAL SCORE', String(score), COLORS.amber],
