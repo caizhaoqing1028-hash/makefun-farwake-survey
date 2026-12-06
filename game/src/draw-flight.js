@@ -11,6 +11,19 @@ import { COLORS, FONT, VIEW } from './config.js';
 import { onScreen, worldToScreen } from './camera.js';
 import { drawHazards, drawOrbits, drawSky, drawStar, drawStarlightFromEdge } from './draw-space.js';
 
+/** Screen areas the flight HUD's panels cover: a name tag that would sit under one is not drawn. */
+const HUD_ZONES = [
+  { x: 14, y: 14, w: 318, h: 236 },
+  { x: 342, y: 106, w: 600, h: 128 },
+  { x: 14, y: 340, w: 318, h: 166 },
+  { x: 14, y: 520, w: 186, h: 186 },
+  { x: 952, y: 14, w: 314, h: 692 },
+];
+
+function underHud(x, y, w, h) {
+  return HUD_ZONES.some((z) => x < z.x + z.w && x + w > z.x && y < z.y + z.h && y + h > z.y);
+}
+
 const KIND_TAG = { station: 'RELAY', relic: 'RELIC', anomaly: 'ANOMALY', wreck: 'WRECK', signal: 'SIGNAL' };
 
 /** Draw one world or site at its place; returns its screen position and radius. */
@@ -48,6 +61,7 @@ function drawBodyTag(ctx, body, p, scanning, system) {
   const tagW = ctx.measureText(tag.text).width;
   ctx.font = `700 ${body.kind === 'moon' ? 14 : 16}px ${FONT.ui}`;
   const w = Math.max(ctx.measureText(label).width, tagW) + 18;
+  if (underHud(p.x - w / 2, y - 16, w, 38)) return;
   ctx.fillStyle = 'rgba(3, 7, 14, 0.78)';
   ctx.beginPath();
   ctx.roundRect(p.x - w / 2, y - 16, w, 38, 5);
@@ -223,6 +237,7 @@ function drawOffscreenMarkers(ctx, game, camera, screenOf) {
     }
     if (mx < 230 && my > 500) mx = 230;
     if (used.some((u) => Math.abs(u.x - mx) < 120 && Math.abs(u.y - my) < 30)) continue;
+    if (underHud(mx - 90, my - 14, 180, 44)) continue;
     used.push({ x: mx, y: my });
     const color = body.kind === 'station' ? COLORS.amber : body.kind === 'signal' ? COLORS.cyan : 'rgba(217, 232, 245, 0.85)';
     ctx.fillStyle = color;

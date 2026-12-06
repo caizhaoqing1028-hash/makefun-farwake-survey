@@ -67,7 +67,7 @@ export function priceMoves(game) {
     moves.push({
       kind: 'upload',
       title: route.jumps === 0 ? `DOCK AT ${route.to.name.toUpperCase()} RELAY` : `RUN HOME TO ${route.to.name.toUpperCase()}`,
-      gain: `SAVE ${fmt(expedition.dataCargo)} UNSENT DATA`,
+      gain: `SAVE ${fmt(expedition.dataCargo)} DATA`,
       cost: route.jumps === 0 ? 'NO JUMP · 1 DAY' : `${route.fuel} FUEL · ${route.days} DAYS`,
       score: urgency,
     });
@@ -83,6 +83,13 @@ export function priceMoves(game) {
 /** The two best moves of different kinds, best first (fewer when fewer are open). */
 export function adviseNextMoves(game) {
   const moves = priceMoves(game).sort((a, b) => b.score - a.score);
+  // Carrying a lot of unsent data far from a relay, the real question is greed or safety: the
+  // best paying move beside the run home.
+  const home = moves.find((m) => m.kind === 'upload');
+  if (home && game.expedition.dataCargo >= 1000 && !home.title.startsWith('DOCK')) {
+    const greed = moves.find((m) => m.kind !== 'upload');
+    return greed ? [greed, home] : [home];
+  }
   const picked = [];
   for (const m of moves) {
     if (picked.some((p) => p.kind === m.kind)) continue;

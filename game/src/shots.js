@@ -6,7 +6,7 @@
 import { otherEnd } from './cluster-gen.js';
 import { bodyPositionAt } from './system-gen.js';
 import { beginJump, chooseUpgrade, createGame, dismissCard, jumpCheck, updateFlight, updateWarp, useContextAction } from './game.js';
-import { isLandable, landOn, updateSurface } from './landing.js';
+import { isLandable, landOn, liftOff, updateSurface } from './landing.js';
 import { STEP } from './config.js';
 import { FOCUS, createCamera, snapCamera } from './camera.js';
 import { jumpFuelCost } from './ship.js';
@@ -154,8 +154,9 @@ function openingRun(game) {
 export { openingRun as stageOpeningRun };
 
 /** Cover: mid-scan of a beautiful world, engine lit, path bending round the gravity well. */
-function stageFlight(game, camera) {
-  openingRun(game);
+function stageFlight(game, camera, deep = false) {
+  const opening = openingRun(game);
+  if (deep) goDeep(game, opening.hidden);
   const subject = pickCoverSubject(game.system);
   const { ship, system } = game;
   // Survey the landable moon or world nearest the subject first: it shows as LANDABLE.
@@ -179,11 +180,40 @@ function stageFlight(game, camera) {
   }
   // One hero subject: the world being scanned large in the free middle of the screen, below the
   // survey computer's advice, with the ship on its near side.
-  camera.zoom = 0.92;
-  camera.x = subject.x - (765 - FOCUS.x) / camera.zoom;
+  camera.zoom = Math.max(0.92, Math.min(1.7, 85 / subject.radius));
+  camera.x = subject.x - (735 - FOCUS.x) / camera.zoom;
   camera.y = subject.y - (430 - FOCUS.y) / camera.zoom;
   game.toasts = [];
   return { mode: 'flight', logGlow: 0 };
+}
+
+/**
+ * Further out: jump into the hidden system the relic revealed, survey a few of its sites and
+ * moons, land on one of its worlds and drill two samples, then climb back to orbit. The ship now
+ * carries a load of unsent data far from a relay, and the fuel gauge marks the way home.
+ */
+function goDeep(game, hidden) {
+  jump(game, hidden.id);
+  surveySystem(game, 3, (b) => b.kind === 'planet' && b.radius > 60);
+  const world = game.system.bodies.find((b) => isLandable(b) && b.scanned);
+  if (world) {
+    landOn(game, world);
+    const sites = game.surface.sites.slice().sort((a, b) => Math.hypot(a.x - game.surface.lander.x, a.y - game.surface.lander.y) - Math.hypot(b.x - game.surface.lander.x, b.y - game.surface.lander.y));
+    driveAndDrill(game, sites[0]);
+    driveAndDrill(game, sites[1]);
+    for (let i = 0; i < 60 * 30 && Math.hypot(game.rover.x - game.surface.lander.x, game.rover.y - game.surface.lander.y) > 60; i += 1) {
+      const r = game.rover;
+      let diff = Math.atan2(game.surface.lander.y - r.y, game.surface.lander.x - r.x) - r.angle;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      updateSurface(game, { ...IDLE, turn: diff > 0.08 ? 1 : diff < -0.08 ? -1 : 0, thrust: Math.abs(diff) < 0.7 }, STEP);
+    }
+    liftOff(game);
+  }
+}
+
+/** The cover deep in the cluster: the same pass, after the run has gone out to the hidden system. */
+function stageDeepFlight(game, camera) {
+  return stageFlight(game, camera, true);
 }
 
 /** The unscanned world with the most worth seeing around it: moons, sites, other worlds, rings. */
@@ -312,7 +342,7 @@ export function stageTitleScene(game, camera) {
   return { mode: 'title' };
 }
 
-const SCENES = { title: stageTitleScene, anomaly: stageAnomaly, surface: stageSurface, flight: stageFlight, starmap: stageStarmap, discovery: stageDiscovery, report: stageReport };
+const SCENES = { deep: stageDeepFlight, title: stageTitleScene, anomaly: stageAnomaly, surface: stageSurface, flight: stageFlight, starmap: stageStarmap, discovery: stageDiscovery, report: stageReport };
 
 /** Build the named scene for `seed`; returns the state main.js renders. */
 export function stageShot(name, seed) {

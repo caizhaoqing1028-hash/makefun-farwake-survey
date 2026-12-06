@@ -1,5 +1,5 @@
 [
-  { "name": "1-flight.jpg", "query": "?shot=flight&seed=79" },
+  { "name": "1-flight.jpg", "query": "?shot=deep&seed=66" },
   { "name": "2-surface.jpg", "query": "?shot=surface&seed=7" },
   { "name": "3-starmap.jpg", "query": "?shot=starmap&seed=79" },
   { "name": "4-discovery.jpg", "query": "?shot=discovery&seed=7" }
