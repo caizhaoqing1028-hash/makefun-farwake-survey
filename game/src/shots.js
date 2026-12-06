@@ -176,7 +176,7 @@ function stageFlight(game, camera, deep = false) {
   game.scanner.lockId = subject.id;
   for (let i = 0; i < 400 && game.scanner.progress < 0.62; i += 1) {
     ship.angle = Math.atan2(ship.vy, ship.vx) - 0.25;
-    updateFlight(game, { ...IDLE, scan: true, thrust: game.scanner.progress > 0.56 }, STEP);
+    updateFlight(game, { ...IDLE, scan: true, thrust: game.scanner.progress > 0.46 }, STEP);
   }
   // One hero subject: the world being scanned large in the free middle of the screen, below the
   // survey computer's advice, with the ship on its near side.

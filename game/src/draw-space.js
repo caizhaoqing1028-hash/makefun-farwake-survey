@@ -180,6 +180,19 @@ export function drawStarlightFromEdge(ctx, system, camera) {
   g.addColorStop(1, withAlpha(system.star.glow, 0));
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  // Lens ghosts strung from the star's edge through the middle of the frame.
+  for (const [t, size, alpha] of [[0.35, 34, 0.08], [0.62, 16, 0.12], [0.9, 58, 0.05], [1.25, 24, 0.09]]) {
+    const gx = ex + (cx - ex) * t * 2;
+    const gy = ey + (cy - ey) * t * 2;
+    const ghost = ctx.createRadialGradient(gx, gy, 0, gx, gy, size);
+    ghost.addColorStop(0, withAlpha(system.star.glow, alpha * strength * 4));
+    ghost.addColorStop(0.7, withAlpha(system.star.glow, alpha * strength * 2));
+    ghost.addColorStop(1, withAlpha(system.star.glow, 0));
+    ctx.fillStyle = ghost;
+    ctx.beginPath();
+    ctx.arc(gx, gy, size, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 

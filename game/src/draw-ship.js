@@ -21,8 +21,19 @@ export function drawShipHull(ctx, x, y, angle, scale, ship, time) {
 
   // Engine flame first so the hull sits over it.
   if (ship.thrusting) {
-    const len = (ship.boosting ? 56 : 34) * (0.85 + 0.15 * Math.sin(time * 47) + 0.08 * Math.sin(time * 31));
+    const len = (ship.boosting ? 72 : 50) * (0.85 + 0.15 * Math.sin(time * 47) + 0.08 * Math.sin(time * 31));
     ctx.globalCompositeOperation = 'lighter';
+    // The outer plume: a long, faint cone of hot gas around the core flame.
+    const plume = ctx.createLinearGradient(-20, 0, -20 - len * 1.5, 0);
+    plume.addColorStop(0, 'rgba(120, 190, 255, 0.45)');
+    plume.addColorStop(1, 'rgba(60, 110, 255, 0)');
+    ctx.fillStyle = plume;
+    ctx.beginPath();
+    ctx.moveTo(-20, -9);
+    ctx.quadraticCurveTo(-22 - len * 0.7, -12, -20 - len * 1.5, 0);
+    ctx.quadraticCurveTo(-22 - len * 0.7, 12, -20, 9);
+    ctx.closePath();
+    ctx.fill();
     const flame = ctx.createLinearGradient(-22, 0, -22 - len, 0);
     flame.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
     flame.addColorStop(0.25, ship.boosting ? 'rgba(150, 215, 255, 0.9)' : 'rgba(90, 180, 255, 0.85)');
@@ -34,12 +45,12 @@ export function drawShipHull(ctx, x, y, angle, scale, ship, time) {
     ctx.quadraticCurveTo(-22 - len * 0.5, 7, -20, 6);
     ctx.closePath();
     ctx.fill();
-    const glow = ctx.createRadialGradient(-24, 0, 0, -24, 0, 26);
-    glow.addColorStop(0, 'rgba(140, 210, 255, 0.6)');
+    const glow = ctx.createRadialGradient(-24, 0, 0, -24, 0, 36);
+    glow.addColorStop(0, 'rgba(160, 220, 255, 0.75)');
     glow.addColorStop(1, 'rgba(140, 210, 255, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(-24, 0, 26, 0, Math.PI * 2);
+    ctx.arc(-24, 0, 36, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
   }

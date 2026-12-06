@@ -161,9 +161,17 @@ function sizeBucket(r) {
   return 180;
 }
 
-function drawRings(ctx, body, x, y, r, half) {
+/**
+ * The rings, half at a time (the back half before the world, the front half after), drawn in
+ * short arcs so the stretch lying in the world's shadow, away from the star, falls dark.
+ */
+function drawRings(ctx, body, x, y, r, half, lightAngle) {
   const ring = body.rings;
   const scale = r / body.radius;
+  const lx = Math.cos(lightAngle);
+  const ly = Math.sin(lightAngle);
+  const ca = Math.cos(ring.angle);
+  const sa = Math.sin(ring.angle);
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ring.angle);
@@ -174,15 +182,53 @@ function drawRings(ctx, body, x, y, r, half) {
   ctx.clip();
   const base = PLANET_TYPES[body.type].ramp;
   const bands = 7;
+  const segments = 72;
   for (let i = 0; i < bands; i += 1) {
     const t = i / bands;
     const rad = (ring.inner + (ring.outer - ring.inner) * t) * scale;
-    ctx.strokeStyle = withAlpha(base[2 + (i % 2)], 0.25 + 0.35 * Math.abs(Math.sin(i * 2.1)));
+    const alpha = 0.25 + 0.35 * Math.abs(Math.sin(i * 2.1));
     ctx.lineWidth = ((ring.outer - ring.inner) * scale) / bands + 0.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, rad, 0, Math.PI * 2);
-    ctx.stroke();
+    // Is this stretch of ring (at angle `mid` round it) on the far side of the world from the star?
+    const inShadow = (mid) => {
+      const px = Math.cos(mid) * rad;
+      const py = Math.sin(mid) * rad * ring.tilt;
+      const sx = px * ca - py * sa;
+      const sy = px * sa + py * ca;
+      return sx * lx + sy * ly < 0 && Math.abs(sx * ly - sy * lx) < r * 0.98;
+    };
+    // Draw each run of lit or shadowed ring as one arc, so no seams show between pieces.
+    let start = 0;
+    let shadowed = inShadow(Math.PI / segments);
+    for (let k = 1; k <= segments; k += 1) {
+      const next = k < segments ? inShadow(((k + 0.5) / segments) * Math.PI * 2) : !shadowed;
+      if (next === shadowed) continue;
+      ctx.strokeStyle = withAlpha(base[2 + (i % 2)], shadowed ? alpha * 0.18 : alpha);
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, (start / segments) * Math.PI * 2, (k / segments) * Math.PI * 2);
+      ctx.stroke();
+      start = k;
+      shadowed = next;
+    }
   }
+  ctx.restore();
+}
+
+/** The rings' shadow across the world's face, cast away from the star. */
+function drawRingShadow(ctx, body, x, y, r, lightAngle) {
+  const ring = body.rings;
+  const scale = r / body.radius;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.translate(x - Math.cos(lightAngle) * r * 0.22, y - Math.sin(lightAngle) * r * 0.22);
+  ctx.rotate(ring.angle);
+  ctx.scale(1, ring.tilt);
+  ctx.beginPath();
+  ctx.arc(0, 0, ring.outer * scale, 0, Math.PI * 2);
+  ctx.arc(0, 0, ring.inner * scale, 0, Math.PI * 2, true);
+  ctx.fillStyle = 'rgba(0, 0, 8, 0.38)';
+  ctx.fill();
   ctx.restore();
 }
 
@@ -211,7 +257,7 @@ export function drawPlanet(ctx, body, x, y, r, lightAngle, glow = 0) {
     ctx.arc(x, y, r * 1.6, 0, Math.PI * 2);
     ctx.fill();
   }
-  if (body.rings) drawRings(ctx, body, x, y, r, 'back');
+  if (body.rings) drawRings(ctx, body, x, y, r, 'back', lightAngle);
   const surface = renderPlanetSurface(body, sizeBucket(r));
   ctx.drawImage(surface, x - r, y - r, r * 2, r * 2);
 
@@ -245,5 +291,8 @@ export function drawPlanet(ctx, body, x, y, r, lightAngle, glow = 0) {
     ctx.stroke();
     ctx.restore();
   }
-  if (body.rings) drawRings(ctx, body, x, y, r, 'front');
+  if (body.rings) {
+    drawRingShadow(ctx, body, x, y, r, lightAngle);
+    drawRings(ctx, body, x, y, r, 'front', lightAngle);
+  }
 }
