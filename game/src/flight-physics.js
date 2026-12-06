@@ -1,7 +1,7 @@
 // Newtonian flight inside a system: turning, thrust, the brake, the star's and every world's
 // pull, collisions, hazards that wear the hull, and the predicted path drawn ahead of the ship.
-import { PHYSICS, SHIP } from './config.js';
 import { bodyPositionAt } from './system-gen.js';
+import { PHYSICS, SHIP } from './config.js';
 import { damageHull, spendBurnFuel } from './ship.js';
 
 const EDGE_PULL = 70;

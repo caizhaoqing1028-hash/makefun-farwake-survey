@@ -3,13 +3,13 @@
 // worlds, holds the scan until it finishes, harvests ice when the tanks run low, docks at relays
 // and jumps down lanes it can afford. So every frame shows what a run really looks like, and the
 // same seed always gives the same picture.
-import { STEP } from './config.js';
 import { otherEnd } from './cluster-gen.js';
 import { bodyPositionAt } from './system-gen.js';
 import { beginJump, chooseUpgrade, createGame, dismissCard, jumpCheck, updateFlight, updateWarp, useContextAction } from './game.js';
+import { isLandable, landOn, updateSurface } from './landing.js';
+import { STEP } from './config.js';
 import { FOCUS, createCamera, snapCamera } from './camera.js';
 import { jumpFuelCost } from './ship.js';
-import { isLandable, landOn, updateSurface } from './landing.js';
 
 const IDLE = { turn: 0, thrust: false, boost: false, brake: false, scan: false, action: false };
 

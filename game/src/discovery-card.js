@@ -1,9 +1,9 @@
 // The discovery moment: a card that swings open over the flight view with the world up close,
 // what it is, three traits, and what it is worth and changes. An anomaly's card offers three
 // upgrades to choose from instead.
-import { COLORS, FONT } from './config.js';
 import { drawPlanet } from './draw-planets.js';
 import { drawAnomaly, drawRelic, drawSignalSource, drawWreck } from './draw-sites.js';
+import { COLORS, FONT } from './config.js';
 
 const CARD = { x: 152, y: 112, w: 640, h: 470 };
 const TONES = { data: COLORS.data, fuel: COLORS.fuel, hull: COLORS.hull, warn: COLORS.red, reveal: COLORS.violet };

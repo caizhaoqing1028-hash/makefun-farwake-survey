@@ -1,10 +1,10 @@
 // Full-screen moments: the title over a live system, the pause and help card, the warp between
 // systems, and the expedition report with the route flown, the best finds and the rating.
-import { COLORS, FONT, GAME_TITLE, SHIP_NAME, VIEW } from './config.js';
 import { OUTCOMES, currentDay, finalScore, rateExpedition } from './expedition.js';
-import { bestFinds } from './survey-log.js';
 import { mapPoint } from './starmap.js';
 import { drawShipHull } from './draw-ship.js';
+import { COLORS, FONT, GAME_TITLE, SHIP_NAME, VIEW } from './config.js';
+import { bestFinds } from './survey-log.js';
 import { PLANET_TYPES } from './config.js';
 import { UPGRADES } from './ship.js';
 import { plate } from './ui-kit.js';

@@ -2,9 +2,9 @@
 // expedition, each paying a data bonus when done. They pull the route one way or another (down to
 // a ruin-strewn surface, out to the hidden system, into a gas giant's upper air), so they are
 // another reason a route is a decision.
+import { currentDay } from './expedition.js';
 import { createRng, hashSeed } from './rng.js';
 import { logEvent } from './survey-log.js';
-import { currentDay } from './expedition.js';
 
 /** Every contract the service can post: what it asks, how many, and what it pays. */
 const CONTRACT_POOL = [

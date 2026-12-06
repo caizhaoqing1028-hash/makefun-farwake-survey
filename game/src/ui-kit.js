@@ -112,7 +112,7 @@ export function gauge(ctx, x, y, w, h, frac, color, warn = false, mark = null) {
  * side, A and B, each with what it pays (amber) and what it costs (fuel and days).
  */
 export function movesPlate(ctx, title, moves, x = 342, y = 110, w = 600) {
-  const h = 112;
+  const h = 124;
   plate(ctx, x, y, w, h, title, '◆');
   const col = (w - 28) / 2;
   moves.slice(0, 2).forEach((m, i) => {
@@ -127,25 +127,25 @@ export function movesPlate(ctx, title, moves, x = 342, y = 110, w = 600) {
     ctx.textAlign = 'center';
     ctx.fillText(i === 0 ? 'A' : 'B', cx + 11, y + 67);
     ctx.textAlign = 'left';
-    ctx.font = `700 16px ${FONT.ui}`;
+    ctx.font = `700 18px ${FONT.ui}`;
     ctx.fillStyle = COLORS.text;
-    ctx.fillText(fitWidth(ctx, m.title, col - 40), cx + 30, y + 66);
-    ctx.font = `800 19px ${FONT.ui}`;
+    ctx.fillText(fitWidth(ctx, m.title, col - 40), cx + 30, y + 67);
+    ctx.font = `800 24px ${FONT.ui}`;
     ctx.fillStyle = COLORS.amber;
-    ctx.fillText(fitWidth(ctx, m.gain, col - 10), cx, y + 90);
-    ctx.font = `600 14px ${FONT.ui}`;
-    ctx.fillStyle = '#9fb6cc';
-    ctx.fillText(fitWidth(ctx, m.cost, col - 10), cx, y + 106);
+    ctx.fillText(fitWidth(ctx, m.gain, col - 10), cx, y + 96);
+    ctx.font = `700 15px ${FONT.ui}`;
+    ctx.fillStyle = '#a9c0d6';
+    ctx.fillText(fitWidth(ctx, m.cost, col - 10), cx, y + 116);
   });
   if (moves.length > 1) {
     ctx.fillStyle = 'rgba(120, 190, 230, 0.25)';
-    ctx.fillRect(x + w / 2, y + 48, 1, 58);
+    ctx.fillRect(x + w / 2, y + 48, 1, 70);
     ctx.fillStyle = '#04101a';
-    ctx.fillRect(x + w / 2 - 14, y + 68, 28, 18);
+    ctx.fillRect(x + w / 2 - 14, y + 74, 28, 18);
     ctx.fillStyle = COLORS.dim;
     ctx.font = `800 13px ${FONT.ui}`;
     ctx.textAlign = 'center';
-    ctx.fillText('OR', x + w / 2, y + 82);
+    ctx.fillText('OR', x + w / 2, y + 88);
   }
 }
 

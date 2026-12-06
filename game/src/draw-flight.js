@@ -1,15 +1,15 @@
 // The flight view as one picture, back to front: sky and nebula, orbits and hazards, the star,
 // every world and site with its name tag, the ship's wake and predicted path, the scan (rings,
 // beam, target brackets and readings), particles, the ship, and arrows to worlds off screen.
-import { COLORS, FONT, VIEW } from './config.js';
-import { onScreen, worldToScreen } from './camera.js';
-import { drawHazards, drawOrbits, drawSky, drawStar, drawStarlightFromEdge } from './draw-space.js';
 import { drawPlanet } from './draw-planets.js';
 import { drawAnomaly, drawRelic, drawSignalSource, drawStation, drawWreck } from './draw-sites.js';
 import { drawParticles, drawShip, drawTrajectory, drawWake } from './draw-ship.js';
 import { readingsShown } from './scanner.js';
 import { discoveryInfo, discoveryValue } from './discoveries.js';
 import { isLandable, openSites } from './landing.js';
+import { COLORS, FONT, VIEW } from './config.js';
+import { onScreen, worldToScreen } from './camera.js';
+import { drawHazards, drawOrbits, drawSky, drawStar, drawStarlightFromEdge } from './draw-space.js';
 
 const KIND_TAG = { station: 'RELAY', relic: 'RELIC', anomaly: 'ANOMALY', wreck: 'WRECK', signal: 'SIGNAL' };
 
@@ -159,14 +159,14 @@ function drawReadings(ctx, scanner, target, tp, rr, shipP, obstacles) {
   ];
   const overlap = (p, o) => Math.max(0, Math.min(p.x + w, o.x + o.w) - Math.max(p.x, o.x)) * Math.max(0, Math.min(p.y + h, o.y + o.h) - Math.max(p.y, o.y));
   const cost = (p) => {
-    if (p.x < 12 || p.x + w > 940 || p.y < 228 || p.y + h > VIEW.height - 64) return Infinity;
+    if (p.x < 12 || p.x + w > 940 || p.y < 242 || p.y + h > VIEW.height - 64) return Infinity;
     let c = overlap(p, { x: shipP.x - 60, y: shipP.y - 60, w: 120, h: 120 }) * 50;
     for (const o of obstacles) c += overlap(p, o);
     return c;
   };
   const spot = spots.reduce((best, p) => (cost(p) < cost(best) ? p : best), spots[0]);
   const x = Math.min(940 - w, Math.max(12, spot.x));
-  const y = Math.min(VIEW.height - h - 64, Math.max(228, spot.y));
+  const y = Math.min(VIEW.height - h - 64, Math.max(242, spot.y));
   ctx.fillStyle = 'rgba(4, 16, 28, 0.96)';
   ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = COLORS.cyan;

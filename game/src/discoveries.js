@@ -1,9 +1,9 @@
 // What each kind of world or site turns out to be when scanned, the readings that light up during
 // the scan, how much survey data it is worth, and what it changes: fuel to harvest, an upgrade
 // to choose, a hidden system or a shortcut lane on the starmap, the fold lane home.
+import { revealLane } from './cluster-gen.js';
 import { ACTIONS, PLANET_TYPES } from './config.js';
 import { createRng, hashSeed } from './rng.js';
-import { revealLane } from './cluster-gen.js';
 import { drawUpgradeChoices, repairHull } from './ship.js';
 
 const SITE_INFO = {

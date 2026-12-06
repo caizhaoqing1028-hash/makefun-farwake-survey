@@ -1,9 +1,9 @@
 // The scanner: picks the target (the locked one, else the nearest unscanned world in range),
 // fills while the scan key is held and the target stays in range, sends rings out from the
 // ship, lights the four readings one by one, and finishes with a discovery.
-import { SCANNER } from './config.js';
 import { isScannable } from './system-gen.js';
 import { applyDiscovery, scanReadings } from './discoveries.js';
+import { SCANNER } from './config.js';
 
 export function createScanner() {
   return { targetId: -1, lockId: -1, progress: 0, holding: false, waves: [], waveTimer: 0, readings: [], flash: 0 };

@@ -2,27 +2,27 @@
 // the expedition report. Flight advances in fixed 1/60 s steps; everything is drawn at 1280x720
 // and scaled to fit the window. ?seed=N fixes the cluster; ?shot=NAME stages a screenshot scene
 // (see shots.js), paints it and sets window.__shotReady.
-import { SHIP, STEP, VIEW } from './config.js';
-import { createRng, hashSeed } from './rng.js';
 import { createGame, beginJump, chooseUpgrade, dismissCard, getSystem, isStranded, jumpCheck, updateFlight, updateWarp, useContextAction, toast } from './game.js';
-import { callTow, finalScore, rateExpedition } from './expedition.js';
+import { LANDING, atLander, landOn, liftOff, updateSurface, winchRover } from './landing.js';
+import { nearestOpenSite } from './rover.js';
 import { drawStarmap, jumpButtonRect, systemAt } from './starmap.js';
 import { drawDiscoveryCard, choiceRect } from './discovery-card.js';
-import { LANDING, atLander, landOn, liftOff, updateSurface, winchRover } from './landing.js';
 import { drawSurfaceScene } from './draw-surface.js';
 import { drawSurfaceHud } from './surface-hud.js';
-import { nearestOpenSite } from './rover.js';
-import { drawPauseScreen, drawReportScreen, drawTitleScreen, drawWarp } from './screens.js';
 import { drawHud } from './hud.js';
 import { drawFlightScene } from './draw-flight.js';
-import { createNebula, createStarfield, drawSky } from './draw-space.js';
 import { planTrajectory } from './flight-physics.js';
 import { findScanTarget, lockTarget } from './scanner.js';
+import { callTow, finalScore, rateExpedition } from './expedition.js';
+import { drawPauseScreen, drawReportScreen, drawTitleScreen, drawWarp } from './screens.js';
+import { createNebula, createStarfield, drawSky } from './draw-space.js';
 import { createCamera, screenToWorld, snapCamera, updateCamera, zoomCamera } from './camera.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
 import { loadBest, saveBest } from './save.js';
 import { stageShot, stageTitleScene } from './shots.js';
+import { createRng, hashSeed } from './rng.js';
+import { SHIP, STEP, VIEW } from './config.js';
 
 const MAX_FRAME = 0.25;
 const params = new URLSearchParams(window.location.search);

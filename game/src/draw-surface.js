@@ -1,9 +1,9 @@
 // The surface seen from the lander's drone: ground lit from its height field (each world type
 // with its own palette: frost, dunes, cooling lava, crystal, canopy), hazards drawn so they read
 // before they hurt, boulders, the rover's tracks and dust, the lander, the sites and the rover.
-import { COLORS, FONT, VIEW } from './config.js';
 import { SITE_KINDS } from './surface-gen.js';
 import { ROVER } from './rover.js';
+import { COLORS, FONT, VIEW } from './config.js';
 import { createNoise3, hashSeed } from './rng.js';
 
 /** Ground colours from low to high, per world type. */

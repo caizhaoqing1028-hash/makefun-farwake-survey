@@ -1,20 +1,21 @@
 // The expedition as one object and the rules that move it: entering a system, a flight step
 // (burns, gravity, hazards, scanning, the clock), the context key E (dock and upload, harvest
 // ice, skim a gas giant, salvage a wreck), jumping down a lane and the discovery card.
-import { ACTIONS, EXPEDITION } from './config.js';
+import { stepFlight } from './flight-physics.js';
+import { adviseNextMoves } from './advisor.js';
+import { findLandingTarget, isLandable } from './landing.js';
 import { discoveryValue } from './discoveries.js';
-import { createRng, hashSeed } from './rng.js';
 import { generateCluster, knownLanesFrom, otherEnd } from './cluster-gen.js';
 import { bodyPositionAt, generateSystem, updateBodyPositions } from './system-gen.js';
-import { addFuel, createShip, installUpgrade, jumpFuelCost, repairHull, damageHull } from './ship.js';
-import { stepFlight } from './flight-physics.js';
 import { createScanner, surfaceDistance, updateScanner } from './scanner.js';
-import { createSurveyLog, logDiscovery, logEvent, markUploaded } from './survey-log.js';
 import { addSurveyData, advanceTime, checkExpeditionEnd, createExpedition, currentDay, recordRoute, uploadSurveyData } from './expedition.js';
-import { createParticles, spawnBrakePuff, spawnBurst, spawnExhaust, updateParticles } from './particles.js';
-import { findLandingTarget, isLandable } from './landing.js';
 import { generateSurface } from './surface-gen.js';
 import { drawContracts, reportContractEvent } from './contracts.js';
+import { ACTIONS, EXPEDITION } from './config.js';
+import { createRng, hashSeed } from './rng.js';
+import { addFuel, createShip, installUpgrade, jumpFuelCost, repairHull, damageHull } from './ship.js';
+import { createSurveyLog, logDiscovery, logEvent, markUploaded } from './survey-log.js';
+import { createParticles, spawnBrakePuff, spawnBurst, spawnExhaust, updateParticles } from './particles.js';
 
 export const WARP_SECONDS = 1.7;
 
@@ -212,6 +213,7 @@ export function updateFlight(game, controls, dt) {
   advanceTime(expedition, dt / EXPEDITION.secondsPerDay);
   game.action = findContextAction(game);
   game.landing = findLandingTarget(game);
+  refreshAdvice(game);
   updateSkim(game, controls.action, dt);
 
   const scan = updateScanner(game, controls.scan, dt);
@@ -248,6 +250,13 @@ function awardFullSurvey(game) {
   logEvent(game.log, currentDay(expedition), `${system.name} fully surveyed`, `+${bonus} data bonus`, 'data');
   game.card.rewards.push({ text: `SYSTEM FULLY SURVEYED: +${bonus} BONUS`, tone: 'reveal' });
   reportContractEvent(game, { type: 'fullsurvey', system });
+}
+
+/** The survey computer's two best moves, priced again twice a second and on every new system. */
+export function refreshAdvice(game, force = false) {
+  const stamp = Math.floor(game.time * 2);
+  if (!force && game.advice && game.advice.stamp === stamp && game.advice.system === game.system.id) return;
+  game.advice = { stamp, system: game.system.id, moves: adviseNextMoves(game) };
 }
 
 /** Keep (one of) the anomaly's upgrades. */

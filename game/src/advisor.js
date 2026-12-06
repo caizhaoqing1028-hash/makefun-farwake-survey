@@ -6,10 +6,10 @@ import { discoveryValue } from './discoveries.js';
 import { isLandable, LANDING } from './landing.js';
 import { generateSurface, SITE_KINDS } from './surface-gen.js';
 import { knownLanesFrom, otherEnd, systemKnowledge } from './cluster-gen.js';
-import { jumpFuelCost } from './ship.js';
 import { routeToRelay } from './route-planner.js';
 import { daysLeft } from './expedition.js';
 import { ROVER } from './rover.js';
+import { jumpFuelCost } from './ship.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 

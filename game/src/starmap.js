@@ -1,10 +1,10 @@
 // The star map: the cluster's systems by depth, every known jump lane with its fuel and day cost,
 // fog over what has not been sighted, the route flown so far, secrets a relic revealed, and the
 // panel where a jump is chosen. Planning on the map stops the clock.
-import { COLORS, FONT, STAR_TYPES, VIEW } from './config.js';
 import { otherEnd, systemKnowledge } from './cluster-gen.js';
 import { currentDay } from './expedition.js';
 import { getSystem, jumpCheck } from './game.js';
+import { COLORS, FONT, STAR_TYPES, VIEW } from './config.js';
 import { withAlpha } from './draw-space.js';
 import { plate, spacedText } from './ui-kit.js';
 

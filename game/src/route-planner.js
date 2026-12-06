@@ -1,8 +1,8 @@
 // Route planning over the known lanes: the cheapest way, in fuel, from where the ship is to the
 // nearest relay, where its data is safe. The HUD shows it so every jump outward is weighed
 // against the way back.
-import { jumpFuelCost } from './ship.js';
 import { otherEnd } from './cluster-gen.js';
+import { jumpFuelCost } from './ship.js';
 
 /** Systems that hold a relay station (home among them). */
 function relaySystems(cluster) {

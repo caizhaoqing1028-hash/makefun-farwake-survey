@@ -1,13 +1,13 @@
 // Instruments on the surface: the ship's figures and the survey log stay up, the header names the
 // world, the rover panel shows battery and samples, a surface map shows every site, the hazard
 // zones, the lander and the rover, and the prompt bar says what the keys do here.
-import { COLORS, FONT, PLANET_TYPES, VIEW } from './config.js';
 import { SITE_KINDS } from './surface-gen.js';
 import { atLander, siteInReach } from './rover.js';
 import { drawContractsPanel, drawDamageVignette, drawResourcePanel, drawSurveyLog, drawToasts, panel } from './hud.js';
 import { drawRoverBody, renderTerrain } from './draw-surface.js';
-import { hintBar, movesPlate, ruler, spacedText } from './ui-kit.js';
 import { adviseSurfaceMoves } from './advisor.js';
+import { COLORS, FONT, PLANET_TYPES, VIEW } from './config.js';
+import { hintBar, movesPlate, ruler, spacedText } from './ui-kit.js';
 
 const ROVER_BOX = { x: 14, y: 520, w: 318, h: 186 };
 const MAP_BOX = { x: 952, y: 456, w: 314, h: 250 };

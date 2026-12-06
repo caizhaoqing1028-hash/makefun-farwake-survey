@@ -4,12 +4,12 @@
 import { bodyPositionAt } from './system-gen.js';
 import { LANDABLE, SITE_KINDS, generateSurface, surfaceHazardAt } from './surface-gen.js';
 import { atLander, createRover, siteInReach, stepRover, updateSampling } from './rover.js';
-import { addFuel, damageHull, repairHull } from './ship.js';
 import { surfaceDistance } from './scanner.js';
 import { addSurveyData, advanceTime, checkExpeditionEnd, currentDay } from './expedition.js';
+import { reportContractEvent } from './contracts.js';
+import { addFuel, damageHull, repairHull } from './ship.js';
 import { logDiscovery, logEvent } from './survey-log.js';
 import { EXPEDITION } from './config.js';
-import { reportContractEvent } from './contracts.js';
 
 export const LANDING = { range: 170, maxSpeed: 110, descentFuel: 6, ascentFuel: 5, descentDays: 0.5, winchDays: 1 };
 

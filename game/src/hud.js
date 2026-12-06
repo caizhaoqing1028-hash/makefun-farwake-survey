@@ -1,17 +1,17 @@
 // The survey ship's instruments over the flight view: fuel, hull, day and data (top left), the
 // system's name and depth (top), the survey log (right), the cluster map and the system chart
 // (corners), and the prompt bar that says what the keys do here and now.
-import { COLORS, FONT, PLANET_TYPES, SHIP, SHIP_NAME, VIEW } from './config.js';
 import { currentDay } from './expedition.js';
-import { latestEntries } from './survey-log.js';
 import { mapPoint } from './starmap.js';
 import { systemKnowledge } from './cluster-gen.js';
-import { withAlpha } from './draw-space.js';
 import { SITE_KINDS } from './surface-gen.js';
 import { contractProgressText } from './contracts.js';
 import { routeToRelay } from './route-planner.js';
-import { gauge, hintBar, movesPlate, plate, ruler, spacedText } from './ui-kit.js';
 import { adviseNextMoves } from './advisor.js';
+import { COLORS, FONT, PLANET_TYPES, SHIP, SHIP_NAME, VIEW } from './config.js';
+import { latestEntries } from './survey-log.js';
+import { withAlpha } from './draw-space.js';
+import { gauge, hintBar, movesPlate, plate, ruler, spacedText } from './ui-kit.js';
 
 const LOG_BOX = { x: 952, y: 14, w: 314, h: 432 };
 const MAP_BOX = { x: 952, y: 456, w: 314, h: 250 };
@@ -425,7 +425,7 @@ export function drawToasts(ctx, game) {
     ctx.globalAlpha = alpha;
     ctx.font = `700 20px ${FONT.ui}`;
     ctx.textAlign = 'center';
-    const y = 248 + i * 30;
+    const y = 262 + i * 30;
     const w = ctx.measureText(t.text).width + 26;
     ctx.fillStyle = 'rgba(4, 10, 20, 0.78)';
     ctx.fillRect(642 - w / 2, y - 21, w, 29);
@@ -463,9 +463,6 @@ export function drawHud(ctx, game, time, target, logGlow) {
 /** The survey computer's two best moves, priced, under the header (refreshed twice a second). */
 function drawNextMoves(ctx, game) {
   if (game.card || game.warp) return;
-  const stamp = Math.floor(game.time * 2);
-  if (!game.advice || game.advice.stamp !== stamp || game.advice.system !== game.system.id) {
-    game.advice = { stamp, system: game.system.id, moves: adviseNextMoves(game) };
-  }
+  if (!game.advice || game.advice.system !== game.system.id) game.advice = { stamp: -1, system: game.system.id, moves: adviseNextMoves(game) };
   if (game.advice.moves.length > 0) movesPlate(ctx, 'SURVEY COMPUTER · NEXT MOVE', game.advice.moves);
 }
