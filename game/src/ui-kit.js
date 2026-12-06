@@ -107,6 +107,55 @@ export function gauge(ctx, x, y, w, h, frac, color, warn = false, mark = null) {
   ctx.restore();
 }
 
+/**
+ * The survey computer's advice: a plate under the header with up to two priced moves side by
+ * side, A and B, each with what it pays (amber) and what it costs (fuel and days).
+ */
+export function movesPlate(ctx, title, moves, x = 342, y = 110, w = 600) {
+  const h = 112;
+  plate(ctx, x, y, w, h, title, '◆');
+  const col = (w - 28) / 2;
+  moves.slice(0, 2).forEach((m, i) => {
+    const cx = x + 14 + i * (col + 0) + (i ? 14 : 0);
+    const keyColor = i === 0 ? COLORS.amber : COLORS.cyan;
+    ctx.fillStyle = keyColor;
+    ctx.beginPath();
+    ctx.roundRect(cx, y + 50, 22, 22, 4);
+    ctx.fill();
+    ctx.fillStyle = '#06101a';
+    ctx.font = `800 15px ${FONT.ui}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(i === 0 ? 'A' : 'B', cx + 11, y + 67);
+    ctx.textAlign = 'left';
+    ctx.font = `700 16px ${FONT.ui}`;
+    ctx.fillStyle = COLORS.text;
+    ctx.fillText(fitWidth(ctx, m.title, col - 40), cx + 30, y + 66);
+    ctx.font = `800 19px ${FONT.ui}`;
+    ctx.fillStyle = COLORS.amber;
+    ctx.fillText(fitWidth(ctx, m.gain, col - 10), cx, y + 90);
+    ctx.font = `600 14px ${FONT.ui}`;
+    ctx.fillStyle = '#9fb6cc';
+    ctx.fillText(fitWidth(ctx, m.cost, col - 10), cx, y + 106);
+  });
+  if (moves.length > 1) {
+    ctx.fillStyle = 'rgba(120, 190, 230, 0.25)';
+    ctx.fillRect(x + w / 2, y + 48, 1, 58);
+    ctx.fillStyle = '#04101a';
+    ctx.fillRect(x + w / 2 - 14, y + 68, 28, 18);
+    ctx.fillStyle = COLORS.dim;
+    ctx.font = `800 13px ${FONT.ui}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('OR', x + w / 2, y + 82);
+  }
+}
+
+function fitWidth(ctx, text, width) {
+  if (ctx.measureText(text).width <= width) return text;
+  let cut = text;
+  while (cut.length > 1 && ctx.measureText(`${cut}…`).width > width) cut = cut.slice(0, -1);
+  return `${cut.trimEnd()}…`;
+}
+
 /** Width of `text` with its [KEY] tokens drawn as keycaps, in the current font. */
 function keyTextWidth(ctx, parts) {
   let w = 0;

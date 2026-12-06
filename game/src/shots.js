@@ -7,7 +7,7 @@ import { STEP } from './config.js';
 import { otherEnd } from './cluster-gen.js';
 import { bodyPositionAt } from './system-gen.js';
 import { beginJump, chooseUpgrade, createGame, dismissCard, jumpCheck, updateFlight, updateWarp, useContextAction } from './game.js';
-import { createCamera, snapCamera } from './camera.js';
+import { FOCUS, createCamera, snapCamera } from './camera.js';
 import { jumpFuelCost } from './ship.js';
 import { isLandable, landOn, updateSurface } from './landing.js';
 
@@ -177,13 +177,11 @@ function stageFlight(game, camera) {
     ship.angle = Math.atan2(ship.vy, ship.vx) - 0.25;
     updateFlight(game, { ...IDLE, scan: true, thrust: game.scanner.progress > 0.56 }, STEP);
   }
-  // Frame the world together with its neighbours.
-  const near = system.bodies.filter((b) => Math.abs(b.x - subject.x) < 520 && Math.abs(b.y - subject.y) < 300);
-  const xs = near.map((b) => b.x).concat(ship.x);
-  const ys = near.map((b) => b.y).concat(ship.y);
-  camera.zoom = 0.76;
-  camera.x = (Math.min(...xs) + Math.max(...xs)) / 2 - 40;
-  camera.y = (Math.min(...ys) + Math.max(...ys)) / 2 - 10;
+  // One hero subject: the world being scanned large in the free middle of the screen, below the
+  // survey computer's advice, with the ship on its near side.
+  camera.zoom = 0.92;
+  camera.x = subject.x - (765 - FOCUS.x) / camera.zoom;
+  camera.y = subject.y - (430 - FOCUS.y) / camera.zoom;
   game.toasts = [];
   return { mode: 'flight', logGlow: 0 };
 }

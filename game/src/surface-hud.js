@@ -6,7 +6,8 @@ import { SITE_KINDS } from './surface-gen.js';
 import { atLander, siteInReach } from './rover.js';
 import { drawContractsPanel, drawDamageVignette, drawResourcePanel, drawSurveyLog, drawToasts, panel } from './hud.js';
 import { drawRoverBody, renderTerrain } from './draw-surface.js';
-import { hintBar, ruler, spacedText } from './ui-kit.js';
+import { hintBar, movesPlate, ruler, spacedText } from './ui-kit.js';
+import { adviseSurfaceMoves } from './advisor.js';
 
 const ROVER_BOX = { x: 14, y: 520, w: 318, h: 186 };
 const MAP_BOX = { x: 952, y: 456, w: 314, h: 250 };
@@ -138,6 +139,7 @@ export function drawSurfaceHud(ctx, game, time, logGlow) {
   drawSurfaceMap(ctx, game, time);
   drawRoverPanel(ctx, game, time);
   drawContractsPanel(ctx, game);
+  movesPlate(ctx, 'ROVER COMPUTER · NEXT MOVE', adviseSurfaceMoves(game));
   drawToasts(ctx, game);
   drawSurfacePrompt(ctx, game, time);
 }

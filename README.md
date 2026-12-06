@@ -23,6 +23,10 @@ keeps repeating a signal. You have **40 days** and one tank.
   to mineral veins, ice lenses, ancient ruins, crashed probes and living colonies, and drills
   each for data, fuel or hull, past lava pools, radiation fields, crevasses and dust storms.
   Descent and climb cost fuel, and the clock keeps running on the ground.
+- **The survey computer prices your next move**: from what the ship carries and knows, it puts the
+  two best moves side by side (land and drill this world, survey the rest of the system, jump to a
+  deeper or revealed system, run home to a relay, refuel), each with what it pays and what it
+  costs in fuel and days; on the ground it weighs the next site against lifting off.
 - **Survey contracts**: each expedition draws three side jobs (drill ancient ruins, skim the gas
   giants, reach the hidden system, fully survey a deep system...) that pay a data bonus, and pull the
   route one way or another.
@@ -77,6 +81,7 @@ game/src/expedition.js          days, data upload, endings, score and rating
 game/src/starmap.js             the star map view and jump planning
 game/src/contracts.js           survey contracts: drawn per expedition, tracked, paid
 game/src/route-planner.js       cheapest known route to a relay
+game/src/advisor.js             the survey computer: prices the moves open now, shows the best two
 game/src/ui-kit.js              the instrument look: survey plates, gauges, scale bars, keycaps
 game/src/surface-gen.js         a world's surface: height field, sites, hazards, boulders
 game/src/rover.js               the rover: driving, battery, tracks, drilling

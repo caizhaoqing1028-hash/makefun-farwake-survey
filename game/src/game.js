@@ -12,7 +12,8 @@ import { createScanner, surfaceDistance, updateScanner } from './scanner.js';
 import { createSurveyLog, logDiscovery, logEvent, markUploaded } from './survey-log.js';
 import { addSurveyData, advanceTime, checkExpeditionEnd, createExpedition, currentDay, recordRoute, uploadSurveyData } from './expedition.js';
 import { createParticles, spawnBrakePuff, spawnBurst, spawnExhaust, updateParticles } from './particles.js';
-import { findLandingTarget } from './landing.js';
+import { findLandingTarget, isLandable } from './landing.js';
+import { generateSurface } from './surface-gen.js';
 import { drawContracts, reportContractEvent } from './contracts.js';
 
 export const WARP_SECONDS = 1.7;
@@ -225,6 +226,8 @@ export function updateFlight(game, controls, dt) {
     spawnBurst(game.particles, scan.card.body.x, scan.card.body.y, game.rng, 60, 'discovery', 220);
     game.card = scan.card;
     game.sfx.push('discovery');
+    // Map the ground now, while the card is up, so pricing a landing later costs no frame.
+    if (isLandable(scan.card.body) && !scan.card.body.surface) scan.card.body.surface = generateSurface(game.system, scan.card.body);
     for (const c of reportContractEvent(game, { type: 'scan', body: scan.card.body })) {
       scan.card.rewards.push(c.done ? { text: `CONTRACT DONE: +${c.reward} DATA`, tone: 'reveal' } : { text: `CONTRACT ${Math.floor(c.progress)}/${c.goal}: ${c.id.toUpperCase()}`, tone: 'reveal' });
     }
