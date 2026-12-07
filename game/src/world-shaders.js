@@ -601,3 +601,93 @@ export function starPointsMaterial() {
     depthWrite: false,
   });
 }
+
+const LOCAL_VERTEX = `
+varying vec2 vLocal;
+varying vec3 vWorld;
+varying vec3 vN;
+varying float vAlong;
+uniform float uHalf;
+void main() {
+  vLocal = position.xy;
+  vAlong = uHalf > 0.0 ? (position.y + uHalf) / (2.0 * uHalf) : 0.0;
+  vN = normalize(mat3(modelMatrix) * normal);
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vWorld = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+const SCAN_RING_FRAGMENT = `
+uniform float uProgress;
+uniform float uTime;
+uniform float uInner;
+uniform float uOuter;
+uniform vec3 uColor;
+varying vec2 vLocal;
+float line(float u, float c, float w) {
+  return 1.0 - smoothstep(0.0, w, abs(u - c));
+}
+void main() {
+  float u = (length(vLocal) - uInner) / (uOuter - uInner);
+  float a = fract((atan(vLocal.y, vLocal.x) - 1.5707963) / 6.2831853);
+  float aa = fwidth(u) * 1.4;
+  float done = step(a, uProgress);
+  float frame = line(u, 0.06, aa) * 0.7 + line(u, 0.94, aa) * 0.45;
+  float tickA = fract(a * 144.0);
+  float tickW = fwidth(a * 144.0) * 1.2;
+  float minor = (1.0 - smoothstep(0.0, tickW, abs(tickA - 0.5) - 0.08)) * step(0.62, u) * step(u, 0.8);
+  float majorA = fract(a * 24.0);
+  float major = (1.0 - smoothstep(0.0, fwidth(a * 24.0) * 1.2, abs(majorA - 0.5) - 0.02)) * step(0.55, u) * step(u, 0.9);
+  float band = step(0.2, u) * step(u, 0.4) * done;
+  float head = exp(-pow((a - uProgress) * 90.0, 2.0)) * step(0.1, u) * step(u, 0.9);
+  float sweep = 0.75 + 0.25 * sin(a * 40.0 - uTime * 6.0);
+  float glow = frame + (minor * 0.5 + major) * (0.3 + 0.7 * done) + band * 0.8 * sweep + head * 2.5;
+  gl_FragColor = vec4(uColor * glow, 1.0);
+}`;
+
+/** The scan's progress as a holographic dial round the target: thin rails, ticks, a filling arc. */
+export function scanRingMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uProgress: { value: 0 }, uTime: { value: 0 }, uInner: { value: 1 }, uOuter: { value: 2 }, uColor: { value: new THREE.Color(0.3, 0.9, 1.0) }, uHalf: { value: 0 } },
+    vertexShader: LOCAL_VERTEX,
+    fragmentShader: SCAN_RING_FRAGMENT,
+    side: THREE.DoubleSide,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+}
+
+const PLUME_FRAGMENT = `
+${NOISE_GLSL}
+uniform float uTime;
+uniform float uBurn;
+varying vec3 vWorld;
+varying vec3 vN;
+varying float vAlong;
+varying vec2 vLocal;
+void main() {
+  // vAlong runs 0 at the nozzle (the cone's base) to 1 at its tip.
+  float s = vAlong;
+  vec3 V = normalize(cameraPosition - vWorld);
+  float facing = pow(abs(dot(normalize(vN), V)), 1.3);
+  float flicker = 0.7 + 0.3 * gnoise(vec3(s * 7.0 - uTime * 26.0, vLocal.x * 4.0, uTime * 3.0));
+  float shock = 0.85 + 0.15 * sin(s * 38.0 - uTime * 50.0);
+  float body = pow(1.0 - s, 1.6) * facing * flicker * shock;
+  vec3 col = mix(vec3(3.2, 3.6, 4.0), vec3(0.6, 1.4, 3.2), smoothstep(0.0, 0.45, s));
+  col = mix(col, vec3(0.5, 0.25, 1.6), smoothstep(0.55, 1.0, s));
+  gl_FragColor = vec4(col * body * uBurn, 1.0);
+}`;
+
+/** The engine's exhaust: white-hot at the nozzle, blue then violet down the plume, flickering, with shock bands. */
+export function plumeMaterial(halfLength) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uBurn: { value: 0 }, uHalf: { value: halfLength } },
+    vertexShader: LOCAL_VERTEX,
+    fragmentShader: PLUME_FRAGMENT,
+    side: THREE.DoubleSide,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+}

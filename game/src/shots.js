@@ -232,8 +232,8 @@ function stagePilot(game, camera) {
   const pz = fx;
   const side = px * sx + pz * sz > 0 ? 1 : -1;
   const shotCamera = {
-    pos: [ship.x - fx * 120 + px * 95 * side + (sx / sl) * 40, 52, ship.y - fz * 120 + pz * 95 * side + (sz / sl) * 40],
-    target: [ship.x + fx * dist * 0.3, 6, ship.y + fz * dist * 0.3],
+    pos: [ship.x - fx * 108 + px * 86 * side + (sx / sl) * 40, 48, ship.y - fz * 108 + pz * 86 * side + (sz / sl) * 40],
+    target: [ship.x + fx * dist * 0.28, 6, ship.y + fz * dist * 0.28],
   };
   return { ...staged, pilot: true, shotCamera };
 }

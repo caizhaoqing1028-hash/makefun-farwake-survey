@@ -6,7 +6,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { PLANET_TYPES, VIEW } from './config.js';
 import { createRng, hashSeed } from './rng.js';
-import { atmosphereMaterial, planetMaterial, ringMaterial, skyMaterial, starMaterial, starPointsMaterial } from './world-shaders.js';
+import { atmosphereMaterial, planetMaterial, plumeMaterial, ringMaterial, scanRingMaterial, skyMaterial, starMaterial, starPointsMaterial } from './world-shaders.js';
 import { createPost } from './post-3d.js';
 
 // The 2D painters this view borrows (site drawings, colour helpers), handed in by main.js.
@@ -187,22 +187,63 @@ export function createView3D(canvas, painters) {
   const view = { renderer, scene, camera, sun, post: createPost(renderer), pmrem: new THREE.PMREMGenerator(renderer), systemId: -1, bodies: new Map(), world: new THREE.Group(), ship: null, ready: null, chase: null };
   scene.add(view.world);
 
-  const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x5fa8ff).multiplyScalar(2.2), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
-  view.flame = new THREE.Mesh(new THREE.ConeGeometry(0.17, 1.7, 24, 1, true), flameMat);
+  // The exhaust: a long shader-lit cone (its base at the nozzle), with a short hot core inside.
+  view.flame = new THREE.Mesh(new THREE.ConeGeometry(0.21, 2.4, 32, 12, true), plumeMaterial(1.2));
   view.flame.rotation.z = Math.PI / 2;
-  const core = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xdff2ff).multiplyScalar(3), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
-  view.flameCore = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.9, 16, 1, true), core);
+  view.flameCore = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.9, 24, 6, true), plumeMaterial(0.45));
   view.flameCore.rotation.z = Math.PI / 2;
-  view.engineGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture('rgba(150, 215, 255, 1)'), color: new THREE.Color(1.6, 1.8, 2.2), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  view.engineGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture('rgba(150, 215, 255, 1)'), color: new THREE.Color(0.9, 1.2, 1.8), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
   view.particles = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: new THREE.Color(0x9fd0ff).multiplyScalar(1.6), size: 2.4, map: glowTexture('rgba(160, 215, 255, 1)'), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
   view.particles.geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(3 * 1024), 3));
   view.particles.frustumCulled = false;
   scene.add(view.particles);
   view.path = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: new THREE.Color(0xffd08a).multiplyScalar(1.3), dashSize: 14, gapSize: 10, transparent: true, opacity: 0.9 }));
   view.wake = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: new THREE.Color(0x4fe3ff).multiplyScalar(1.2), transparent: true, opacity: 0.6 }));
-  view.scanRing = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x4fe3ff).multiplyScalar(0.7), side: THREE.DoubleSide, transparent: true, opacity: 0.6, depthWrite: false }));
+  view.scanRing = new THREE.Mesh(new THREE.BufferGeometry(), scanRingMaterial());
+  view.scanRing.userData.forId = -1;
   view.beam = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: new THREE.Color(0x4fe3ff).multiplyScalar(1.4), dashSize: 8, gapSize: 6 }));
   scene.add(view.path, view.wake, view.scanRing, view.beam);
+
+  // Dust drifting past the camera, drawn as short streaks along the ship's motion: the sense of speed.
+  const DUST = 520;
+  view.dustSeeds = new Float32Array(DUST * 3);
+  const dustRng = createRng(hashSeed('dust'));
+  for (let i = 0; i < DUST * 3; i += 1) view.dustSeeds[i] = dustRng.range(0, 1);
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(DUST * 6), 3));
+  const dustCol = new Float32Array(DUST * 6);
+  for (let i = 0; i < DUST; i += 1) {
+    const b = 0.15 + 0.35 * view.dustSeeds[i * 3];
+    dustCol.set([b, b * 1.05, b * 1.2, 0, 0, 0], i * 6);
+  }
+  dustGeo.setAttribute('color', new THREE.Float32BufferAttribute(dustCol, 3));
+  view.dust = new THREE.LineSegments(dustGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  view.dust.frustumCulled = false;
+  scene.add(view.dust);
+
+  // Lens flare: a streak on the star and ghosts down the line through the frame's centre.
+  view.flare = [];
+  const ghostTex = glowTexture('rgba(255, 255, 255, 1)', 0.5);
+  const ghosts = [
+    [0, 1.0, [1.6, 1.5, 1.3]],
+    [0.55, 0.07, [0.4, 0.7, 1.2]],
+    [0.2, 0.05, [0.9, 0.5, 1.2]],
+    [-0.35, 0.12, [0.3, 1.0, 0.8]],
+    [-0.8, 0.06, [1.2, 0.7, 0.3]],
+    [-1.2, 0.18, [0.25, 0.45, 1.0]],
+  ];
+  for (const [k, size, rgb] of ghosts) {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: ghostTex, color: new THREE.Color(...rgb), blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true, opacity: k === 0 ? 0.9 : 0.35 }));
+    sprite.userData = { k, size };
+    sprite.renderOrder = 10;
+    view.flare.push(sprite);
+    scene.add(sprite);
+  }
+  const streak = new THREE.Sprite(new THREE.SpriteMaterial({ map: ghostTex, color: new THREE.Color(0.7, 0.9, 1.6), blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true, opacity: 0.6 }));
+  streak.userData = { k: 0, size: 0.9, streak: true };
+  streak.renderOrder = 10;
+  view.flare.push(streak);
+  scene.add(streak);
 
   view.ready = fetch(new URL('../assets/kestrel.bin', import.meta.url))
     .then((r) => r.arrayBuffer())
@@ -211,10 +252,10 @@ export function createView3D(canvas, painters) {
       model.scale.setScalar(SHIP_SCALE);
       const bank = new THREE.Group();
       bank.add(model);
-      view.flame.position.set(-3.8, 0, 0);
-      view.flameCore.position.set(-3.3, 0, 0);
+      view.flame.position.set(-4.4, 0, 0);
+      view.flameCore.position.set(-3.6, 0, 0);
       view.engineGlow.position.set(-3.1, 0, 0);
-      view.engineGlow.scale.setScalar(2.2);
+      view.engineGlow.scale.setScalar(1.3);
       model.add(view.flame, view.flameCore, view.engineGlow);
       view.ship = new THREE.Group();
       view.ship.add(bank);
@@ -309,6 +350,60 @@ function lightWorld(obj, body, time) {
   }
 }
 
+const DUST_BOX = 260;
+
+/** Wrap the dust round the camera and stretch each mote along the ship's velocity. */
+function placeDust(view, ship) {
+  const pos = view.dust.geometry.attributes.position;
+  const c = view.camera.position;
+  const seeds = view.dustSeeds;
+  const span = DUST_BOX * 2;
+  const k = 0.07;
+  // Each mote keeps a fixed place in a lattice of boxes, so it stays put as the camera flies by.
+  const offset = (seed, at) => ((((seed * span - at) % span) + span) % span) - DUST_BOX;
+  for (let i = 0; i < seeds.length / 3; i += 1) {
+    const x = c.x + offset(seeds[i * 3], c.x);
+    const y = c.y + offset(seeds[i * 3 + 1], c.y) * 0.5;
+    const z = c.z + offset(seeds[i * 3 + 2], c.z);
+    pos.setXYZ(i * 2, x, y, z);
+    pos.setXYZ(i * 2 + 1, x - ship.vx * k, y + 0.4, z - ship.vy * k);
+  }
+  pos.needsUpdate = true;
+}
+
+const flareAt = new THREE.Vector3();
+
+/** The lens flare, when the star is in frame and no world stands between it and the lens. */
+function placeFlare(view, system, camera) {
+  const star = new THREE.Vector3(0, 0, 0);
+  const ndc = star.clone().project(camera);
+  let strength = ndc.z < 1 && Math.abs(ndc.x) < 1.15 && Math.abs(ndc.y) < 1.15 ? 1 : 0;
+  if (strength > 0) {
+    const eye = camera.position;
+    const dir = star.clone().sub(eye);
+    const length = dir.length();
+    dir.divideScalar(length);
+    for (const body of system.bodies) {
+      if (body.kind !== 'planet' && body.kind !== 'moon') continue;
+      const to = new THREE.Vector3(body.x - eye.x, -eye.y, body.y - eye.z);
+      const t = to.dot(dir);
+      if (t > 0 && t < length && to.lengthSq() - t * t < body.radius * body.radius) strength = 0;
+    }
+    strength *= 1 - Math.min(1, Math.max(Math.abs(ndc.x), Math.abs(ndc.y)) ** 4);
+  }
+  for (const sprite of view.flare) {
+    sprite.visible = strength > 0.01;
+    if (!sprite.visible) continue;
+    const { k, size, streak } = sprite.userData;
+    flareAt.set(ndc.x * k, ndc.y * k, 0.2).unproject(camera);
+    const d = flareAt.distanceTo(camera.position);
+    const s = d * size * 0.3;
+    sprite.position.copy(flareAt);
+    sprite.scale.set(streak ? s * 14 : s, streak ? s * 0.35 : s, 1);
+    sprite.material.opacity = strength * (k === 0 ? 0.9 : 0.35) * (streak ? 0.7 : 1);
+  }
+}
+
 /**
  * Draw the pilot's view of `game` into the letterboxed `box` of the window, from `shot` (a fixed
  * camera { pos, target } for screenshots, drawn at twice the resolution) or the chase camera.
@@ -353,10 +448,15 @@ export function renderView3D(view, game, time, box, plan, shot = null) {
     const flicker = 0.9 + 0.1 * Math.sin(time * 40);
     view.flame.visible = burn > 0;
     view.flameCore.visible = burn > 0;
-    view.flame.scale.set(1, burn * flicker, 1);
-    view.flame.position.x = -3.05 - 0.85 * burn * flicker;
-    view.flameCore.scale.set(1, burn * flicker, 1);
-    view.flameCore.position.x = -3.0 - 0.45 * burn * flicker;
+    const len = burn * flicker;
+    view.flame.scale.set(1, Math.max(0.05, len), 1);
+    view.flame.position.x = -3.2 - 1.2 * len;
+    view.flameCore.scale.set(1, Math.max(0.05, len), 1);
+    view.flameCore.position.x = -3.2 - 0.45 * len;
+    for (const m of [view.flame.material, view.flameCore.material]) {
+      m.uniforms.uTime.value = time;
+      m.uniforms.uBurn.value = Math.min(1.2, burn);
+    }
     view.engineGlow.material.opacity = burn > 0 ? 1 : 0.35;
   }
 
@@ -370,8 +470,19 @@ export function renderView3D(view, game, time, box, plan, shot = null) {
   setLine(view.wake, game.trail.concat([{ x: ship.x, y: ship.y }]));
   const target = system.bodies[game.scanner.targetId];
   if (target && game.scanner.progress > 0) {
-    view.scanRing.geometry.dispose();
-    view.scanRing.geometry = new THREE.RingGeometry(target.radius + 18, target.radius + 24, 96, 1, Math.PI / 2, Math.PI * 2 * game.scanner.progress);
+    const ring = view.scanRing;
+    if (ring.userData.forId !== target.id || ring.userData.forSystem !== system.id) {
+      ring.geometry.dispose();
+      const inner = target.radius + 12;
+      const outer = target.radius + 12 + Math.max(16, target.radius * 0.22);
+      ring.geometry = new THREE.RingGeometry(inner, outer, 256, 1);
+      ring.material.uniforms.uInner.value = inner;
+      ring.material.uniforms.uOuter.value = outer;
+      ring.userData.forId = target.id;
+      ring.userData.forSystem = system.id;
+    }
+    ring.material.uniforms.uProgress.value = game.scanner.progress;
+    ring.material.uniforms.uTime.value = time;
     view.scanRing.rotation.x = -Math.PI / 2;
     view.scanRing.position.set(target.x, 0, target.y);
     view.scanRing.visible = true;
@@ -394,6 +505,10 @@ export function renderView3D(view, game, time, box, plan, shot = null) {
   camera.lookAt(...view.chase.target);
   camera.aspect = VIEW.width / VIEW.height;
   camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  placeDust(view, ship);
+  placeFlare(view, system, camera);
+  view.post.time.value = time;
 
   view.post.render(scene, camera, box, scale);
 

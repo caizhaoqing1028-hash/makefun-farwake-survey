@@ -50,6 +50,7 @@ uniform float uBloom;
 uniform float uExposure;
 uniform float uAlpha;
 uniform float uVignette;
+uniform float uTime;
 varying vec2 vUv;
 vec3 aces(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -63,6 +64,10 @@ float dither(vec2 p) {
 void main() {
   vec4 scene = texture2D(tScene, vUv);
   vec3 c = scene.rgb;
+  // A lens's slight colour fringe toward the frame's edges (the full view only).
+  vec2 fringe = (vUv - 0.5) * 0.0022 * uVignette;
+  c.r = texture2D(tScene, vUv - fringe).r;
+  c.b = texture2D(tScene, vUv + fringe).b;
   vec3 b = texture2D(tB0, vUv).rgb * 0.9 + texture2D(tB1, vUv).rgb * 0.8 + texture2D(tB2, vUv).rgb * 0.7
          + texture2D(tB3, vUv).rgb * 0.6 + texture2D(tB4, vUv).rgb * 0.55;
   c += b * uBloom;
@@ -75,7 +80,8 @@ void main() {
     // its glow is bright elsewhere, with the colour already premultiplied.
     gl_FragColor = vec4(c, clamp(max(scene.a, max(c.r, max(c.g, c.b))), 0.0, 1.0));
   } else {
-    gl_FragColor = vec4(c + dither(gl_FragCoord.xy) / 255.0, 1.0);
+    float grain = dither(gl_FragCoord.xy + fract(uTime) * 97.0) * 0.022;
+    gl_FragColor = vec4(c + grain + dither(gl_FragCoord.xy) / 255.0, 1.0);
   }
 }`;
 
@@ -102,11 +108,12 @@ export function createPost(renderer, { alpha = false } = {}) {
     uExposure: { value: 1.0 },
     uAlpha: { value: alpha ? 1 : 0 },
     uVignette: { value: alpha ? 0 : 1 },
+    uTime: { value: 0 },
   });
   composite.toneMapped = false;
   const target = (w, h, samples = 0) =>
     new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, depthBuffer: samples > 0, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-  const post = { width: 0, height: 0, main: null, bright: null, levels: [], bloom: composite.uniforms.uBloom, exposure: composite.uniforms.uExposure };
+  const post = { width: 0, height: 0, main: null, bright: null, levels: [], bloom: composite.uniforms.uBloom, exposure: composite.uniforms.uExposure, time: composite.uniforms.uTime };
 
   function resize(w, h) {
     if (post.width === w && post.height === h) return;

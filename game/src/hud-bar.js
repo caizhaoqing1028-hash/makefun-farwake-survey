@@ -150,6 +150,7 @@ function drawTag(ctx, body, p, system, avoid) {
   ctx.font = `700 12px ${FONT.ui}`;
   const w = Math.max(lw, ctx.measureText(tag.text).width) + 18;
   if ((p.x + w / 2 > LOG_BOX.x && y + 22 > LOG_BOX.y) || (p.x - w / 2 < MAP_BOX.x + MAP_BOX.w && y + 22 > MAP_BOX.y)) return;
+  if (y + 22 > VIEW.height - 48) return;
   if (avoid && p.x + w / 2 > avoid.x && p.x - w / 2 < avoid.x + avoid.w && y + 21 > avoid.y && y - 15 < avoid.y + avoid.h) return;
   ctx.fillStyle = 'rgba(3, 7, 14, 0.72)';
   ctx.beginPath();
