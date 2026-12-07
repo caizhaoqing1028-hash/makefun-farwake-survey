@@ -323,6 +323,19 @@ function driveAndDrill(game, site, stopAt = 1) {
   }
 }
 
+/** Drive the rover toward `site` until it is `until` away, still rolling. */
+function driveToward(game, site, until) {
+  const rover = game.rover;
+  for (let i = 0; i < 60 * 40; i += 1) {
+    const dx = site.x - rover.x;
+    const dy = site.y - rover.y;
+    if (Math.hypot(dx, dy) < until) break;
+    let diff = Math.atan2(dy, dx) - rover.angle;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    updateSurface(game, { ...IDLE, turn: diff > 0.08 ? 1 : diff < -0.08 ? -1 : 0, thrust: Math.abs(diff) < 0.7 }, STEP);
+  }
+}
+
 const SURFACE_PREFERENCE = ['crystal', 'lava', 'ice', 'jungle', 'desert', 'iceMoon', 'rocky'];
 
 /** On the ground: the rover between sites on a world it landed on, drilling its third sample. */
@@ -336,7 +349,7 @@ function stageSurface(game, camera) {
   const order = game.surface.sites.slice().sort((a, b) => Math.hypot(a.x - game.surface.lander.x, a.y - game.surface.lander.y) - Math.hypot(b.x - game.surface.lander.x, b.y - game.surface.lander.y));
   driveAndDrill(game, order[0]);
   driveAndDrill(game, order[1]);
-  driveAndDrill(game, order[2], 0.6);
+  driveToward(game, order[2], 240);
   snapCamera(camera, game.ship);
   return { mode: 'surface', logGlow: 0.6 };
 }

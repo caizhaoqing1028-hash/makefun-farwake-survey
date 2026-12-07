@@ -255,7 +255,7 @@ export function createView3D(canvas, painters) {
       view.flame.position.set(-4.4, 0, 0);
       view.flameCore.position.set(-3.6, 0, 0);
       view.engineGlow.position.set(-3.1, 0, 0);
-      view.engineGlow.scale.setScalar(1.3);
+      view.engineGlow.scale.setScalar(0.9);
       model.add(view.flame, view.flameCore, view.engineGlow);
       view.ship = new THREE.Group();
       view.ship.add(bank);
@@ -479,7 +479,7 @@ export function renderView3D(view, game, time, box, plan, shot = null) {
       m.uniforms.uTime.value = time;
       m.uniforms.uBurn.value = Math.min(1.2, burn);
     }
-    view.engineGlow.material.opacity = burn > 0 ? 1 : 0.35;
+    view.engineGlow.material.opacity = burn > 0 ? 0.7 : 0.3;
   }
 
   const parts = view.particles.geometry.attributes.position;

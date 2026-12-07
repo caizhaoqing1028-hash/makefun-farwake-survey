@@ -228,48 +228,75 @@ function cellTexture() {
   return t;
 }
 
-/** The six-wheeled rover, MULE-6: chassis, deck of solar cells, mast camera, dish, lights, drill. Faces +X. */
+/** The six-wheeled rover, MULE-6: rocker-bogie wheels, a cab with windows, a deck of solar cells, mast camera, dish, light bar, side lockers, drill. Faces +X. */
 function roverModel() {
   const g = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: 0xe3e9f0, roughness: 0.42, metalness: 0.25 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x2b313a, roughness: 0.65, metalness: 0.35 });
-  const orange = new THREE.MeshStandardMaterial({ color: 0xff9a30, roughness: 0.5, metalness: 0.1 });
-  const cells = new THREE.MeshStandardMaterial({ map: cellTexture(), roughness: 0.2, metalness: 0.7 });
-  const tire = new THREE.MeshStandardMaterial({ color: 0x141619, roughness: 0.95 });
-  const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3, 2.6) });
+  const white = new THREE.MeshStandardMaterial({ color: 0xe6ebf1, roughness: 0.38, metalness: 0.25 });
+  const grey = new THREE.MeshStandardMaterial({ color: 0x8e98a4, roughness: 0.5, metalness: 0.55 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.6, metalness: 0.4 });
+  const orange = new THREE.MeshStandardMaterial({ color: 0xff9a30, roughness: 0.45, metalness: 0.1 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x0a1a2a, emissive: new THREE.Color(0.08, 0.35, 0.5), roughness: 0.05, metalness: 0.9 });
+  const cells = new THREE.MeshStandardMaterial({ map: cellTexture(), roughness: 0.18, metalness: 0.75 });
+  const tire = new THREE.MeshStandardMaterial({ color: 0x17191c, roughness: 0.95 });
+  const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3.1, 2.7) });
   const red = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.3, 0.2) });
-  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, parent = g) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
     m.rotation.set(rx, ry, rz);
-    g.add(m);
+    parent.add(m);
     return m;
   };
-  add(new THREE.BoxGeometry(30, 5, 17), dark, 0, 9, 0);
-  add(new THREE.BoxGeometry(23, 8, 15), white, -1, 15, 0);
-  add(new THREE.BoxGeometry(23.4, 1.6, 15.4), orange, -1, 12.4, 0);
-  add(new THREE.BoxGeometry(8, 7, 13), white, 10, 14.5, 0, 0, 0, -0.25);
-  add(new THREE.BoxGeometry(21, 0.8, 17), cells, -3, 19.8, 0);
-  add(new THREE.CylinderGeometry(0.7, 0.7, 10, 8), dark, 8, 24, 3);
-  add(new THREE.BoxGeometry(4, 3, 6), white, 8, 30, 3);
-  add(new THREE.BoxGeometry(0.4, 1.2, 1.2), lamp, 10.1, 30, 1.6);
-  add(new THREE.BoxGeometry(0.4, 1.2, 1.2), lamp, 10.1, 30, 4.4);
-  add(new THREE.CylinderGeometry(4.5, 0.6, 2, 18), white, -10, 24, -4, 0.3, 0, 0.4);
-  add(new THREE.CylinderGeometry(0.4, 0.4, 7, 6), dark, -10, 22, -4);
-  add(new THREE.SphereGeometry(0.8, 8, 6), red, -13, 21, 6);
-  for (const z of [-5.5, 5.5]) add(new THREE.BoxGeometry(0.5, 2, 3.2), lamp, 15.2, 11.5, z);
+  // Chassis tub, body, stripe, cab with its windows.
+  add(new THREE.BoxGeometry(30, 4.5, 16), dark, 0, 9.5, 0);
+  add(new THREE.BoxGeometry(22, 8, 14.5), white, -2, 15.5, 0);
+  add(new THREE.BoxGeometry(22.4, 1.4, 14.9), orange, -2, 12.6, 0);
+  add(new THREE.BoxGeometry(9, 7.5, 13.5), white, 10.5, 15, 0, 0, 0, -0.22);
+  add(new THREE.BoxGeometry(0.6, 3.2, 11), glass, 15, 16.6, 0, 0, 0, -0.5);
+  for (const side of [-1, 1]) add(new THREE.BoxGeometry(5, 2.6, 0.4), glass, 10.5, 16.4, side * 6.8);
+  // Solar deck, a little proud of the body, with a rim.
+  add(new THREE.BoxGeometry(21, 0.6, 16.5), cells, -4, 20.2, 0);
+  add(new THREE.BoxGeometry(21.6, 0.9, 17), grey, -4, 19.7, 0);
+  // Side lockers and handrails.
   for (const side of [-1, 1]) {
-    add(new THREE.BoxGeometry(26, 1.6, 1.6), dark, 0, 8, side * 10.2, 0, 0, 0);
+    add(new THREE.BoxGeometry(7, 4, 1.2), grey, -8, 15, side * 7.8);
+    add(new THREE.BoxGeometry(5, 3, 1.2), grey, 1, 15, side * 7.8);
+    add(new THREE.CylinderGeometry(0.3, 0.3, 18, 6), grey, -3, 20.8, side * 8.4, 0, 0, Math.PI / 2);
+  }
+  // Mast with its stereo camera head; high-gain dish on its own post; whip antenna.
+  add(new THREE.CylinderGeometry(0.7, 0.9, 11, 10), grey, 7, 25, 4);
+  add(new THREE.BoxGeometry(3, 3.2, 7), white, 7, 31.5, 4);
+  for (const dz of [-1.6, 1.6]) add(new THREE.CylinderGeometry(0.8, 0.8, 0.6, 12), glass, 8.6, 31.8, 4 + dz, 0, 0, Math.PI / 2);
+  add(new THREE.CylinderGeometry(0.4, 0.4, 6, 6), grey, -11, 23, -4);
+  add(new THREE.CylinderGeometry(5, 0.7, 2.2, 22), white, -11, 26.5, -4, 0.45, 0, 0.35);
+  add(new THREE.CylinderGeometry(0.15, 0.15, 14, 4), dark, -13, 27, 6);
+  add(new THREE.SphereGeometry(0.7, 8, 6), red, -13, 34, 6);
+  // Light bar over the cab and headlamps in the bumper.
+  add(new THREE.BoxGeometry(1.2, 1.2, 10), dark, 12, 19.6, 0);
+  for (const z of [-3.6, -1.2, 1.2, 3.6]) add(new THREE.BoxGeometry(0.5, 0.8, 1.6), lamp, 12.7, 19.6, z);
+  for (const z of [-5.5, 5.5]) add(new THREE.BoxGeometry(0.5, 1.8, 3), lamp, 15.3, 10.5, z);
+  // Rocker-bogie suspension and six wheels with treads and hubs.
+  for (const side of [-1, 1]) {
+    add(new THREE.BoxGeometry(16, 1.5, 1.4), grey, 5, 8, side * 9.6, 0, 0, 0.18);
+    add(new THREE.BoxGeometry(14, 1.5, 1.4), grey, -6, 8, side * 9.6, 0, 0, -0.2);
+    add(new THREE.CylinderGeometry(1.4, 1.4, 2, 10), dark, 0, 9.5, side * 9.6, Math.PI / 2);
     for (const x of [-11, 0, 11]) {
-      add(new THREE.CylinderGeometry(4.8, 4.8, 4, 22), tire, x, 4.8, side * 11, Math.PI / 2);
-      add(new THREE.CylinderGeometry(2.4, 2.4, 4.4, 12), dark, x, 4.8, side * 11, Math.PI / 2);
+      const wheel = new THREE.Group();
+      wheel.position.set(x, 4.8, side * 11.2);
+      g.add(wheel);
+      add(new THREE.CylinderGeometry(4.8, 4.8, 3.6, 24), tire, 0, 0, 0, Math.PI / 2, 0, 0, wheel);
+      for (let k = 0; k < 12; k += 1) {
+        const a = (k * Math.PI) / 6;
+        add(new THREE.BoxGeometry(1, 0.7, 3.8), tire, Math.cos(a) * 4.9, Math.sin(a) * 4.9, 0, 0, 0, a, wheel);
+      }
+      add(new THREE.CylinderGeometry(2.6, 2.6, 4, 14), grey, 0, 0, 0, Math.PI / 2, 0, 0, wheel);
+      add(new THREE.CylinderGeometry(1, 1, 4.4, 8), dark, 0, 0, 0, Math.PI / 2, 0, 0, wheel);
     }
   }
-  const drill = add(new THREE.CylinderGeometry(0.9, 0.2, 9, 8), dark, 15, 5, 0, 0, 0, 0.6);
+  // The drill on its arm under the nose.
+  add(new THREE.BoxGeometry(6, 1.2, 1.2), grey, 15, 7, 0, 0, 0, -0.5);
+  const drill = add(new THREE.CylinderGeometry(0.9, 0.2, 7, 8), dark, 17.5, 3.5, 0, 0, 0, 0.3);
   g.userData.drill = drill;
-  g.traverse((m) => {
-    if (m.isMesh) m.castShadow = true;
-  });
   return g;
 }
 
@@ -571,7 +598,6 @@ function buildSurface(view, game) {
   s3.landerY = ly;
 
   const rover = roverModel();
-  rover.scale.setScalar(0.8);
   scene.add(rover);
   s3.rover = rover;
   s3.roverShadow = blobShadow(22);
@@ -673,10 +699,18 @@ function placeTracks(s3, tracks) {
 function surfaceChase(s3, rover, roverY) {
   const fx = Math.cos(rover.angle);
   const fz = Math.sin(rover.angle);
-  const px = rover.x - fx * 175 + fz * 70;
-  const pz = rover.y - fz * 175 - fx * 70;
-  const py = Math.max(heightAt(s3, px, pz) + 40, roverY + 78);
-  return { pos: [px, py, pz], target: [rover.x + fx * 150, roverY + 70, rover.y + fz * 150] };
+  const px = rover.x - fx * 150 + fz * 55;
+  const pz = rover.y - fz * 150 - fx * 55;
+  let py = Math.max(heightAt(s3, px, pz) + 40, roverY + 80);
+  // Keep a clear line of sight to the rover: rise over any ridge between them.
+  const aimY = roverY + 14;
+  for (let k = 1; k < 12; k += 1) {
+    const t = k / 12;
+    const ground = heightAt(s3, px + (rover.x - px) * t, pz + (rover.y - pz) * t) + 10;
+    const line = py + (aimY - py) * t;
+    if (ground > line) py += (ground - line) / (1 - t);
+  }
+  return { pos: [px, py, pz], target: [rover.x + fx * 150, roverY + 38, rover.y + fz * 150] };
 }
 
 /**

@@ -317,16 +317,18 @@ export function drawSiteLabel(ctx, site, p, multiplier) {
   const info = SITE_KINDS[site.kind];
   ctx.save();
   ctx.textAlign = 'center';
+  const reward = [`+${Math.round(info.data * multiplier)} DATA`, info.fuel ? `+${info.fuel} FUEL` : '', info.hull ? `+${info.hull} HULL` : ''].filter(Boolean).join(' · ');
+  ctx.font = `700 13px ${FONT.ui}`;
+  const rewardW = ctx.measureText(site.sampled ? '✓ SAMPLED' : reward).width;
   ctx.font = `700 15px ${FONT.ui}`;
   const label = info.label;
-  const w = ctx.measureText(label).width + 14;
+  const w = Math.max(ctx.measureText(label).width, rewardW) + 16;
   ctx.fillStyle = 'rgba(3, 6, 12, 0.75)';
   ctx.fillRect(p.x - w / 2, p.y + 24, w, 38);
   ctx.fillStyle = site.sampled ? COLORS.dim : COLORS.text;
   ctx.fillText(label, p.x, p.y + 40);
   ctx.font = `700 13px ${FONT.ui}`;
   ctx.fillStyle = site.sampled ? COLORS.cyan : info.color;
-  const reward = [`+${Math.round(info.data * multiplier)} DATA`, info.fuel ? `+${info.fuel} FUEL` : '', info.hull ? `+${info.hull} HULL` : ''].filter(Boolean).join(' · ');
   ctx.fillText(site.sampled ? '✓ SAMPLED' : reward, p.x, p.y + 56);
   ctx.restore();
 }

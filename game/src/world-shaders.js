@@ -214,8 +214,8 @@ void main() {
     // Small white ovals strung along the belts, and darker, cooler poles.
     vec3 oid; vec3 ooff;
     float od = cells(vec3(q.x * 9.0, q.y * 24.0, q.z * 9.0) + uSeed.yzx, oid, ooff);
-    float oval = (1.0 - smoothstep(0.12, 0.3, od)) * step(0.82, hash3(oid * 1.9).x);
-    albedo = mix(albedo, mix(uRamp[3], vec3(1.0), 0.3), oval * 0.75);
+    float oval = (1.0 - smoothstep(0.05, 0.22, od)) * step(0.88, hash3(oid * 1.9).x);
+    albedo = mix(albedo, mix(albedo, uRamp[3], 0.7), oval * 0.55);
     float pole = smoothstep(0.62, 0.97, abs(p.y));
     albedo = mix(albedo, albedo * vec3(0.62, 0.66, 0.78), pole);
     albedo *= 0.92 + 0.08 * gnoise(p * 90.0);
