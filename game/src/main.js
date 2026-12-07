@@ -10,8 +10,8 @@ import { drawStarmap, jumpButtonRect, systemAt } from './starmap.js';
 import { drawDiscoveryCard, choiceRect } from './discovery-card.js';
 import { drawSiteLabel, drawSurfaceScene } from './draw-surface.js';
 import { renderSurface3D } from './surface-view-3d.js';
-import { drawGroundHud, drawSurfaceHud } from './surface-hud.js';
-import { drawHud } from './hud.js';
+import { drawGroundHud, drawSurfaceHud, drawWeatherWarning } from './surface-hud.js';
+import { drawHud, drawToasts } from './hud.js';
 import { drawFlightScene } from './draw-flight.js';
 import { planTrajectory } from './flight-physics.js';
 import { findScanTarget, lockTarget } from './scanner.js';
@@ -122,6 +122,21 @@ function drawGroundLabels(ctx, game, placed, time) {
     ctx.fillStyle = COLORS.cyan;
     ctx.fillText(`DRILLING ${Math.floor(game.rover.sampleProgress * 100)}%`, placed.drill.x, placed.drill.y - 76 + Math.sin(time * 6) * 2);
   }
+  drawWeatherWarning(ctx, game, placed.rover, time);
+}
+
+/** With the instruments folded away: one quiet line saying how to bring them back. */
+function drawHudHint(ctx, alpha) {
+  if (alpha <= 0.01) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.textAlign = 'right';
+  ctx.font = `700 13px ${FONT.ui}`;
+  ctx.fillStyle = 'rgba(12, 14, 20, 0.55)';
+  ctx.fillRect(VIEW.width - 196, VIEW.height - 40, 180, 24);
+  ctx.fillStyle = COLORS.dim;
+  ctx.fillText('[H] SHOW INSTRUMENTS', VIEW.width - 26, VIEW.height - 23);
+  ctx.restore();
 }
 
 function render(state) {
@@ -131,13 +146,20 @@ function render(state) {
   if (state.pilot && game.surface && (mode === 'surface' || mode === 'paused')) {
     // On the ground in 3D: the rover's chase camera, labels and the surface instruments above.
     canvas3d.classList.add('on');
-    pilotView().post.setGlass([TOP_PANE, STRIP_PANE, LOG_BOX, MAP_BOX, { x: MAP_BOX.x, y: MAP_BOX.y - 98, w: MAP_BOX.w, h: 90 }]);
+    const hud = state.hudAlpha ?? 1;
+    pilotView().post.setGlass(hud > 0.5 ? [TOP_PANE, STRIP_PANE, LOG_BOX, MAP_BOX, { x: MAP_BOX.x, y: MAP_BOX.y - 98, w: MAP_BOX.w, h: 90 }] : []);
     const placed = renderSurface3D(pilotView(), game, time, box, !!state.still);
     beginPaint(true);
     drawGroundLabels(ctx, game, placed, time);
-    glass.on = true;
-    drawGroundHud(ctx, game, time, state.logGlow ?? 0);
-    glass.on = false;
+    if (hud > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = hud;
+      glass.on = hud > 0.5;
+      drawGroundHud(ctx, game, time, state.logGlow ?? 0);
+      glass.on = false;
+      ctx.restore();
+    } else drawToasts(ctx, game);
+    drawHudHint(ctx, 1 - hud);
     if (mode === 'paused') drawPauseScreen(ctx);
     ctx.restore();
     return;
@@ -145,12 +167,19 @@ function render(state) {
   if (state.pilot && flying && !game.surface) {
     // The pilot's view: the 3D scene below, the cockpit instruments on the clear 2D canvas above.
     canvas3d.classList.add('on');
-    pilotView().post.setGlass(game.card ? [TOP_PANE, LOG_BOX, MAP_BOX] : [TOP_PANE, STRIP_PANE, LOG_BOX, MAP_BOX]);
+    const hud = mode === 'card' ? 1 : state.hudAlpha ?? 1;
+    pilotView().post.setGlass(hud <= 0.5 ? [] : game.card ? [TOP_PANE, LOG_BOX, MAP_BOX] : [TOP_PANE, STRIP_PANE, LOG_BOX, MAP_BOX]);
     const placed = renderView3D(pilotView(), game, time, box, plan, state.shotCamera ?? null);
     beginPaint(true);
-    glass.on = true;
-    drawCockpitHud(ctx, game, time, placed, state.logGlow ?? 0);
-    glass.on = false;
+    if (hud > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = hud;
+      glass.on = hud > 0.5;
+      drawCockpitHud(ctx, game, time, placed, state.logGlow ?? 0);
+      glass.on = false;
+      ctx.restore();
+    } else drawToasts(ctx, game);
+    drawHudHint(ctx, 1 - hud);
     if (mode === 'card' && game.card) drawDiscoveryCard(ctx, game.card, time, state.cardAge ?? 1, game.expedition.signalDecoded, LOG_BOX);
     if (mode === 'paused') drawPauseScreen(ctx);
     ctx.restore();
@@ -176,7 +205,14 @@ function render(state) {
     drawReportScreen(ctx, game, time, state.best);
   } else {
     const target = findScanTarget(game.scanner, game.ship, game.system);
-    drawHud(ctx, game, time, target, state.logGlow ?? 0);
+    const hud = mode === 'card' ? 1 : state.hudAlpha ?? 1;
+    if (hud > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = hud;
+      drawHud(ctx, game, time, target, state.logGlow ?? 0);
+      ctx.restore();
+    } else drawToasts(ctx, game);
+    drawHudHint(ctx, 1 - hud);
     if (mode === 'card' && game.card) drawDiscoveryCard(ctx, game.card, time, state.cardAge ?? 1, game.expedition.signalDecoded);
     if (mode === 'warp' && game.warp) drawWarp(ctx, game.warp, game.cluster.systems[game.warp.to].name, createRng(hashSeed('warp', Math.floor(time * 30))));
     if (mode === 'paused') drawPauseScreen(ctx);
@@ -275,6 +311,12 @@ function runGame() {
     if (presses.length > 0) sound.unlock();
     for (const code of presses) {
       if (code === 'KeyN') toast(game, sound.toggleMute() ? 'SOUND OFF' : 'SOUND ON');
+      // H folds the instruments away for a clean view of the world, and brings them back.
+      if (code === 'KeyH' && (state.mode === 'flight' || state.mode === 'surface')) {
+        state.hudHidden = !state.hudHidden;
+        sound.play('click');
+        announce(state.hudHidden ? 'Instruments hidden. Press H to show them.' : 'Instruments shown.');
+      }
     }
     switch (state.mode) {
       case 'title':
@@ -287,7 +329,7 @@ function runGame() {
             state.selectedId = game.starmapPing >= 0 ? game.starmapPing : -1;
             game.tutorial.mapped = true;
             sound.play('click');
-          } else if (code === 'KeyP' || code === 'Escape' || code === 'KeyH') pause();
+          } else if (code === 'KeyP' || code === 'Escape') pause();
           else if (code === 'KeyV') {
             state.pilot = !state.pilot;
             toast(game, state.pilot ? 'PILOT VIEW · [V] FOR THE MAP' : 'MAP VIEW · [V] FOR THE PILOT VIEW');
@@ -350,7 +392,7 @@ function runGame() {
         break;
       case 'surface':
         for (const code of presses) {
-          if (code === 'KeyP' || code === 'Escape' || code === 'KeyH') pause();
+          if (code === 'KeyP' || code === 'Escape') pause();
           else if (code === 'KeyE' && atLander(game.surface, game.rover) && game.ship.fuel >= LANDING.ascentFuel) {
             liftOff(game);
             state.mode = 'flight';
@@ -365,7 +407,7 @@ function runGame() {
         }
         break;
       case 'paused':
-        if (presses.some((c) => c === 'KeyP' || c === 'Escape' || c === 'KeyH' || c === 'Space')) state.mode = state.pausedFrom ?? 'flight';
+        if (presses.some((c) => c === 'KeyP' || c === 'Escape' || c === 'Space')) state.mode = state.pausedFrom ?? 'flight';
         break;
       case 'report':
         if (presses.some((c) => c === 'Space' || c === 'Enter') && state.reportAge > 1) {
@@ -457,6 +499,7 @@ function runGame() {
       before = [];
     }
     state.fade = Math.max(0, (state.fade ?? 0) - dt * 1.6);
+    state.hudAlpha = (state.hudAlpha ?? 1) + ((state.hudHidden ? 0 : 1) - (state.hudAlpha ?? 1)) * Math.min(1, dt * 9);
 
     if (state.mode === 'title') {
       game.system.time += dt;

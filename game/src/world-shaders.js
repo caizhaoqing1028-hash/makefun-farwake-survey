@@ -120,6 +120,7 @@ ${RING_GLSL}
 uniform int uType;
 uniform vec3 uRamp[4];
 uniform vec3 uLand[4];
+uniform vec3 uSea[4];
 uniform vec3 uSeed;
 uniform mat3 uRot;
 uniform vec3 uLight;
@@ -240,7 +241,7 @@ void main() {
       float thr = uType == 1 ? 0.47 : 0.55;
       float hh = fbm(p * 1.6 + uSeed, 8) * 0.5 + 0.5;
       if (hh < thr) {
-        albedo = ramp4(uRamp, pow(hh / thr, 1.6) * 0.72);
+        albedo = ramp4(uSea, pow(hh / thr, 1.6) * 0.72);
         specAmt = 0.9;
         specPow = 70.0;
       } else {
@@ -346,7 +347,9 @@ void main() {
 
 const TYPE_CODE = { ocean: 0, jungle: 1, gas: 2, violetGas: 2, lava: 3, crystal: 4, desert: 5, ice: 6, iceMoon: 6, rocky: 7 };
 const LAND = ['#3b2f1e', '#6d5a35', '#8e8a4a', '#d8d2b0'];
-const JUNGLE_LAND = ['#0d3014', '#1f6a24', '#4e9a33', '#a9c86a'];
+const JUNGLE_LAND = ['#0d3014', '#1f6a24', '#5a8a34', '#b3a46a'];
+// A verdant world's seas: deep teal, not its forests' green.
+const JUNGLE_SEA = ['#021018', '#06303f', '#0d5a66', '#cfeff0'];
 
 const colors = (hexes) => hexes.map((h) => new THREE.Color(h));
 
@@ -359,6 +362,7 @@ export function planetMaterial(body, info, rng) {
       uType: { value: TYPE_CODE[body.type] ?? 7 },
       uRamp: { value: colors(info.ramp) },
       uLand: { value: colors(body.type === 'jungle' ? JUNGLE_LAND : LAND) },
+      uSea: { value: colors(body.type === 'jungle' ? JUNGLE_SEA : info.ramp) },
       uSeed: { value: seed },
       uRot: { value: new THREE.Matrix3() },
       uLight: { value: new THREE.Vector3(1, 0, 0) },

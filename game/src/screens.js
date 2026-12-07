@@ -21,8 +21,8 @@ const CONTROLS = [
   ['L', 'Land on a scanned world'],
   ['ON THE GROUND', 'Drive W A S D · drill SPACE · lift off E'],
   ['M', 'Star map and jumps'],
-  ['WHEEL', 'Zoom'],
-  ['P · H · ESC', 'Pause, help · N: sound'],
+  ['WHEEL · H', 'Zoom · H: hide the instruments'],
+  ['P · ESC', 'Pause, help · N: sound'],
 ];
 
 function drawControls(ctx, x, y, columns = 1) {

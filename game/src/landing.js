@@ -10,6 +10,7 @@ import { reportContractEvent } from './contracts.js';
 import { addFuel, damageHull, repairHull } from './ship.js';
 import { logDiscovery, logEvent } from './survey-log.js';
 import { EXPEDITION } from './config.js';
+import { weatherAt, weatherDrag } from './weather.js';
 
 export const LANDING = { range: 170, maxSpeed: 110, descentFuel: 6, ascentFuel: 5, descentDays: 0.5, winchDays: 1 };
 
@@ -150,7 +151,20 @@ export function updateSurface(game, controls, dt) {
   game.time += dt;
   const hazard = surfaceHazardAt(surface, rover.x, rover.y);
   rover.hazard = hazard;
-  if (stepRover(surface, rover, controls, hazard, dt)) {
+  // The weather on this world's own clock: called ahead, and felt while it blows.
+  surface.clock = (surface.clock ?? 0) + dt;
+  const weather = weatherAt(surface, surface.clock);
+  const phase = weather.active ? 'storm' : weather.warn ? 'warn' : 'calm';
+  if (phase !== (rover.weatherPhase ?? 'calm')) {
+    if (phase === 'warn') {
+      game.toasts.unshift({ text: `${weather.name} INBOUND · ${Math.ceil(weather.eta)} S`, tone: 'warn', life: 3.2 });
+      game.sfx.push('alarm');
+    } else if (phase === 'storm') game.toasts.unshift({ text: `${weather.name} · ROVER SLOWED, BATTERY DRAINS FASTER`, tone: 'warn', life: 3.2 });
+    else if (rover.weatherPhase === 'storm') game.toasts.unshift({ text: `${weather.name} PASSED`, tone: 'info', life: 3.2 });
+    if (game.toasts.length > 3) game.toasts.length = 3;
+    rover.weatherPhase = phase;
+  }
+  if (stepRover(surface, rover, controls, hazard, dt, weatherDrag(weather))) {
     damageHull(ship, 2);
     game.sfx.push('impact');
   }

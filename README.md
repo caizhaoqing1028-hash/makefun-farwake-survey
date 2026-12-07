@@ -26,6 +26,12 @@ keeps repeating a signal. You have **40 days** and one tank.
   to mineral veins, ice lenses, ancient ruins, crashed probes and living colonies, and drills
   each for data, fuel or hull, past lava pools, radiation fields, crevasses and dust storms.
   Descent and climb cost fuel, and the clock keeps running on the ground.
+- **Weather that comes and goes** (game/src/weather.js): every world's air turns between calm,
+  gusts and storms (blizzards, dust storms, ash storms, shard storms, spore squalls) on a schedule
+  drawn from its seed. A storm is called eight seconds out: a warning sign rises over the rover's
+  cab with a countdown, the rover panel's gauge turns amber, and the alarm sounds. While it blows
+  the rover is slowed by up to 42% and drains its battery more than twice as fast, so you drill
+  through it, run for the next site before it lands, or wait it out.
 - **The survey computer prices your next move**: from what the ship carries and knows, it puts the
   two best moves side by side (land and drill this world, survey the rest of the system, jump to a
   deeper or revealed system, run home to a relay, refuel), each with what it pays and what it
@@ -52,7 +58,16 @@ How it looks, and where it comes from:
 - **The ground in 3D** (game/src/surface-view-3d.js): the surface's height field as terrain,
   painted per pixel with each world's palette and its hazards (flowing lava pools, radiation
   rings, crevasses, dust, bogs), under a sky that suits the air with the system's star and a
-  giant world hanging over the horizon; the rover, lander and every kind of site are modelled.
+  giant world hanging over the horizon. The terrain casts sun shadows (marched through a height
+  texture), breaks into ridged bedrock with strata, runs with erosion gullies down every slope,
+  holds mist in its valleys and is strewn with scree and frost-capped boulders. Snow, blowing sand,
+  ash and embers, crystal motes or spores fill the air, thicker as the weather rises, under a
+  cloud deck. The rover (rounded plated panels, lathe-turned tyres, fenders, a finned RTG, a
+  parabolic dish, a jointed drill arm), the lander (crinkled foil, sprung legs, ladder, RCS quads)
+  and every kind of site (six-sided crystal clusters, ruins, probes, colonies) are modelled.
+- **Smooth at 60 fps**: the simulation runs in fixed steps and motion is drawn between them, the
+  cameras ease by time rather than by frame, and the render scale steps down on a slower GPU to
+  hold the frame rate.
 - **A camera pipeline** (game/src/post-3d.js): multisampled HDR, a five-level bloom, a filmic
   tone curve, a lens's colour fringe, film grain and a vignette, and frosted glass: under the
   instrument plates the view is blurred, as seen through a pane; in flight, dust streaks past,
@@ -76,6 +91,7 @@ How it looks, and where it comes from:
 | V | Pilot's 3D view / tactical map view |
 | M | Star map and jumps (the clock stops while you plan) |
 | Mouse wheel | Zoom |
+| H | Hide or show the instruments, for a clean view |
 | P / Esc | Pause · N: sound on/off |
 
 ## Run it
@@ -114,6 +130,7 @@ game/src/advisor.js             the survey computer: prices the moves open now, 
 game/src/ui-kit.js              the instrument look: survey plates, gauges, scale bars, keycaps
 game/src/surface-gen.js         a world's surface: height field, sites, hazards, boulders
 game/src/rover.js               the rover: driving, battery, tracks, drilling
+game/src/weather.js             surface weather: storm schedule, warnings, what a storm does
 game/src/landing.js             descent, the surface step, lift-off, the winch
 game/src/draw-surface.js,       drawing the ground, hazards, lander, sites and rover,
   surface-hud.js                  and the instruments on the surface

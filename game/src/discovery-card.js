@@ -15,21 +15,29 @@ export function choiceRect(i) {
 
 function drawSubject(ctx, body, x, y, time, decoded) {
   const r = body.kind === 'signal' ? 70 : body.kind === 'moon' ? 74 : 108;
-  // Light rays turning behind the subject.
+  // A soft warm bloom behind the subject, crossed by fine slow-turning rays.
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(time * 0.15);
   ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 12; i += 1) {
-    ctx.rotate(Math.PI / 6);
-    const g = ctx.createLinearGradient(0, 0, 230, 0);
-    g.addColorStop(0, 'rgba(255, 190, 100, 0.22)');
-    g.addColorStop(1, 'rgba(255, 190, 100, 0)');
+  const halo = ctx.createRadialGradient(0, 0, r * 0.6, 0, 0, 240);
+  halo.addColorStop(0, 'rgba(255, 196, 120, 0.26)');
+  halo.addColorStop(0.45, 'rgba(255, 170, 90, 0.08)');
+  halo.addColorStop(1, 'rgba(255, 170, 90, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(-240, -240, 480, 480);
+  ctx.rotate(time * 0.06);
+  for (let i = 0; i < 24; i += 1) {
+    ctx.rotate(Math.PI / 12);
+    const len = 150 + ((i * 53) % 90);
+    const g = ctx.createLinearGradient(r * 0.8, 0, len + r * 0.4, 0);
+    g.addColorStop(0, `rgba(255, 210, 150, ${i % 3 === 0 ? 0.16 : 0.07})`);
+    g.addColorStop(1, 'rgba(255, 210, 150, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(230, -16);
-    ctx.lineTo(230, 16);
+    ctx.moveTo(r * 0.8, -1.6);
+    ctx.lineTo(len + r * 0.4, -0.3);
+    ctx.lineTo(len + r * 0.4, 0.3);
+    ctx.lineTo(r * 0.8, 1.6);
     ctx.closePath();
     ctx.fill();
   }

@@ -12,6 +12,7 @@ import { BOULDER, PALETTES, ROCK, SKY_TINT } from './draw-surface.js';
 import { SITE_KINDS } from './surface-gen.js';
 import { VIEW } from './config.js';
 import { createRng, hashSeed } from './rng.js';
+import { weatherAt } from './weather.js';
 
 const RELIEF = 170;
 const STEP = 1;
@@ -51,6 +52,7 @@ uniform vec2 uGrid;
 uniform float uSpacing;
 uniform float uRelief;
 uniform float uAir;
+uniform float uStorm;
 varying vec3 vWorld;
 varying vec3 vN;
 varying float vH;
@@ -95,23 +97,27 @@ void main() {
   // and carrying a coarser relief of its own.
   float crag = ridged(vec3(q / 52.0, 7.7), 4);
   float rockAmt = clamp(smoothstep(0.12, 0.42, slope) + smoothstep(0.6, 0.78, crag) * smoothstep(0.03, 0.18, slope), 0.0, 1.0);
-  float strata = 0.74 + 0.26 * sin(vWorld.y * 0.45 + detail * 5.0);
+  float bandAA = 1.0 - smoothstep(0.25, 0.9, fwidth(vWorld.y) * 0.45);
+  float strata = 1.0 - 0.16 * smoothstep(0.22, 0.5, slope) * bandAA * (0.5 + 0.5 * sin(vWorld.y * 0.45 + detail * 5.0));
   albedo = mix(albedo, uRock * strata * (0.9 + 0.35 * h0), rockAmt);
   float c0 = ridged(vec3(q / 16.0, 2.9), 3);
   float cx = ridged(vec3((q + vec2(1.5, 0.0)) / 16.0, 2.9), 3);
   float cz = ridged(vec3((q + vec2(0.0, 1.5)) / 16.0, 2.9), 3);
-  bumpN = normalize(bumpN + vec3(cx - c0, 0.0, cz - c0) * rockAmt * 2.2);
+  bumpN = normalize(bumpN + vec3(cx - c0, 0.0, cz - c0) * rockAmt * 2.2 * (1.0 - smoothstep(0.3, 1.0, length(fwidth(q)) / 16.0)));
   // Hollows hold shade; grit sits in the low spots.
   albedo *= 0.8 + 0.2 * smoothstep(-0.45, 0.3, h0);
-  // Erosion: gullies run down every slope, a noise stretched along the fall line, cut darker into it.
-  vec2 fall = N.xz / max(length(N.xz), 1e-3);
-  vec2 across = vec2(-fall.y, fall.x);
-  float gu = dot(q, across);
-  float gv = dot(q, fall);
-  float g0 = ridged(vec3(gu / 9.0, gv / 55.0, 5.5), 3);
-  float g1 = ridged(vec3((gu + 1.2) / 9.0, gv / 55.0, 5.5), 3);
-  float gullyAmt = smoothstep(0.06, 0.3, slope);
-  bumpN = normalize(bumpN + vec3(across.x, 0.0, across.y) * (g1 - g0) * 2.6 * gullyAmt);
+  // Erosion: gullies run down every slope. Noise stretched along the vertical, seen from the two sides
+  // the face turns toward; the vertical, laid on a slope, is its fall line, and nothing here depends on
+  // where the face points, so the pattern holds still as the ground curves.
+  vec2 wxz = abs(N.xz) / max(abs(N.x) + abs(N.z), 1e-3);
+  float gyy = vWorld.y / 30.0;
+  float gA0 = ridged(vec3(q.y / 9.0, gyy, 5.5), 3);
+  float gA1 = ridged(vec3((q.y + 1.2) / 9.0, gyy, 5.5), 3);
+  float gB0 = ridged(vec3(q.x / 9.0, gyy, 7.5), 3);
+  float gB1 = ridged(vec3((q.x + 1.2) / 9.0, gyy, 7.5), 3);
+  float g0 = gA0 * wxz.x + gB0 * wxz.y;
+  float gullyAmt = smoothstep(0.1, 0.35, slope) * (1.0 - smoothstep(0.25, 0.8, length(fwidth(q)) / 9.0));
+  bumpN = normalize(bumpN + vec3((gB1 - gB0) * wxz.y, 0.0, (gA1 - gA0) * wxz.x) * 2.4 * gullyAmt);
   albedo *= 1.0 - gullyAmt * smoothstep(0.55, 0.2, g0) * 0.3;
   // Broad patches of lighter and darker ground, so the distance never reads as one even sheet.
   albedo *= 0.86 + 0.28 * smoothstep(-0.5, 0.5, fbm(vec3(q / 340.0, 8.8), 3));
@@ -207,10 +213,10 @@ void main() {
     col += uSunColor * step(0.982, g.x) * pow(max(dot(R, V), 0.0), 24.0) * 5.0 * (1.0 - rockAmt) * shade * smoothstep(700.0, 150.0, dist) * smoothstep(25.0, 70.0, dist);
   }
   col += emit;
-  float fog = 1.0 - exp(-pow(dist * uFogDensity, 1.5));
+  float fog = 1.0 - exp(-pow(dist * uFogDensity * (1.0 + 1.3 * uStorm), 1.5));
   col = mix(col, uFog, fog);
   // Valley mist: haze pooled in the low ground, lit by the sky, thicker with distance and air.
-  float mist = (1.0 - smoothstep(-10.0, uRelief * 0.42, vWorld.y)) * (1.0 - exp(-dist * 0.0022)) * (0.18 + 0.55 * uAir);
+  float mist = (1.0 - smoothstep(-10.0, uRelief * (0.42 + 0.4 * uStorm), vWorld.y)) * (1.0 - exp(-dist * 0.0022)) * (0.18 + 0.55 * uAir + 0.45 * uStorm);
   mist *= 0.75 + 0.25 * fbm(vec3(q / 160.0 + vec2(uTime * 0.6, 0.0), uTime * 0.02), 3);
   col = mix(col, uSky * (0.22 + 0.45 * uAir) * (0.6 + 0.4 * max(L.y, 0.0)), clamp(mist, 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);
@@ -231,6 +237,7 @@ uniform vec3 uSunCol;
 uniform vec3 uSky;
 uniform float uAir;
 uniform float uTime;
+uniform float uStorm;
 varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir);
@@ -246,9 +253,9 @@ void main() {
   if (up > 0.0) {
     vec2 cp = d.xz / (up + 0.06) * 0.9 + vec2(uTime * 0.004, 0.0);
     float cl = fbm(vec3(cp * vec2(1.0, 2.6), 3.1), 5);
-    cl = smoothstep(0.02, 0.5, cl + 0.12 * uAir) * smoothstep(0.0, 0.08, up) * smoothstep(0.75, 0.25, up);
-    vec3 lit = mix(uSky * 0.35, uSunCol * 0.5 + uSky * 0.3, pow(s, 3.0));
-    c = mix(c, lit * (0.35 + 0.65 * uAir), cl * (0.15 + 0.6 * uAir));
+    cl = smoothstep(0.02, 0.5, cl + 0.12 * uAir + 0.35 * uStorm) * smoothstep(0.0, 0.08, up) * smoothstep(0.75 + 0.25 * uStorm, 0.25, up);
+    vec3 lit = mix(uSky * 0.35, uSunCol * 0.5 + uSky * 0.3, pow(s, 3.0)) * (1.0 - 0.35 * uStorm);
+    c = mix(c, lit * (0.35 + 0.65 * uAir), cl * min(1.0, 0.15 + 0.6 * uAir + 0.4 * uStorm));
   }
   gl_FragColor = vec4(c, 1.0);
 }`;
@@ -277,22 +284,25 @@ const WEATHER_VERTEX = `
 uniform float uTime;
 uniform vec3 uCam;
 uniform vec3 uBox;
-uniform vec3 uWind;
+uniform vec3 uDrift;
 uniform float uSize;
 uniform float uFlutter;
 uniform float uPx;
+uniform float uLevel;
 attribute vec4 seed;
 varying float vFade;
 varying float vSeed;
 void main() {
-  vec3 p = seed.xyz * uBox + uWind * uTime * (0.7 + 0.6 * seed.w);
-  p += vec3(sin(uTime * 1.3 + seed.w * 40.0), sin(uTime * 0.9 + seed.w * 17.0) * 0.4, cos(uTime * 1.1 + seed.w * 23.0)) * uFlutter;
+  vec3 p = seed.xyz * uBox + uDrift * (0.7 + 0.6 * seed.w);
+  p += vec3(sin(uTime * 1.3 + seed.w * 40.0), sin(uTime * 0.9 + seed.w * 17.0) * 0.4, cos(uTime * 1.1 + seed.w * 23.0)) * uFlutter * (0.6 + uLevel);
   p = mod(p - uCam + uBox * 0.5, uBox) - uBox * 0.5 + uCam;
   vec4 mv = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float dist = max(-mv.z, 1.0);
   gl_PointSize = clamp(uSize * (0.5 + seed.w) * uPx / dist, 0.0, 48.0);
   vFade = smoothstep(uBox.x * 0.5, uBox.x * 0.22, length(p.xz - uCam.xz)) * smoothstep(3.0, 14.0, dist);
+  // The weather's strength decides how many of the particles are out: a few in a lull, all in a storm.
+  vFade *= step(fract(seed.w * 7.31), 0.22 + 0.78 * uLevel);
   vSeed = seed.w;
 }`;
 
@@ -335,7 +345,8 @@ function weatherSystem(type, rng) {
       uTime: { value: 0 },
       uCam: { value: new THREE.Vector3() },
       uBox: { value: v3(w.box) },
-      uWind: { value: v3(w.wind) },
+      uDrift: { value: new THREE.Vector3() },
+      uLevel: { value: 0.3 },
       uSize: { value: w.size },
       uFlutter: { value: w.flutter },
       uPx: { value: 600 },
@@ -350,6 +361,7 @@ function weatherSystem(type, rng) {
     depthWrite: false,
   });
   const points = new THREE.Points(geo, mat);
+  points.userData.wind = v3(w.wind);
   points.frustumCulled = false;
   points.renderOrder = 2;
   return points;
@@ -620,37 +632,108 @@ function roverModel() {
   return g;
 }
 
-/** The lander: legs and pads, a foil-wrapped descent stage, the cabin, its engine, mast and beacon. */
+/** The lander: crinkled-foil descent stage, a turned cabin with its window band, engine bell, sprung legs with dish pads, ladder, RCS quads, dish and beacon. */
 function landerModel() {
   const g = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: 0xe8edf2, roughness: 0.4, metalness: 0.2 });
-  const foil = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.28, metalness: 0.85 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.6, metalness: 0.4 });
-  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+  const white = platedHull(new THREE.MeshStandardMaterial({ color: 0xe8edf2, roughness: 0.36, metalness: 0.2 }), '0.18, 0.22, 0.18');
+  const foil = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.22, metalness: 0.95, flatShading: true });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.5, metalness: 0.6 });
+  const grey = new THREE.MeshStandardMaterial({ color: 0x9aa3ae, roughness: 0.4, metalness: 0.75 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x06121e, emissive: new THREE.Color(0.25, 0.8, 1.1), roughness: 0.05, metalness: 0.9 });
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, parent = g) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
     m.rotation.set(rx, ry, rz);
+    parent.add(m);
+    return m;
+  };
+  const rod = (a, b, r, mat, segs = 8) => {
+    const from = new THREE.Vector3(...a);
+    const to = new THREE.Vector3(...b);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, from.distanceTo(to), segs), mat);
+    m.position.copy(from).add(to).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
     g.add(m);
     return m;
   };
-  add(new THREE.CylinderGeometry(15, 17, 14, 8), foil, 0, 22, 0);
-  add(new THREE.CylinderGeometry(11, 14, 12, 8), white, 0, 35, 0);
-  add(new THREE.SphereGeometry(8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), white, 0, 41, 0);
-  add(new THREE.CylinderGeometry(4, 8, 8, 16), dark, 0, 12, 0);
-  add(new THREE.BoxGeometry(5, 3, 0.6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.8, 2.4) }), 0, 37, 12.7);
+  const lathe = (pts, segs = 40) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), segs);
+  // Descent stage: eight bays in crinkled foil, the crinkle a seeded jitter of a finely divided drum.
+  const drum = new THREE.CylinderGeometry(15, 17, 14, 8, 6);
+  const dp = drum.attributes.position;
+  for (let i = 0; i < dp.count; i += 1) {
+    const k = 1 + 0.035 * Math.sin(dp.getX(i) * 1.7 + dp.getY(i) * 2.3) * Math.cos(dp.getZ(i) * 1.9 - dp.getY(i));
+    dp.setXYZ(i, dp.getX(i) * k, dp.getY(i), dp.getZ(i) * k);
+  }
+  drum.computeVertexNormals();
+  add(drum, foil, 0, 22, 0);
+  add(new THREE.CylinderGeometry(17.4, 17.4, 1, 8), grey, 0, 15.2, 0);
+  add(new THREE.CylinderGeometry(15.4, 15.4, 1, 8), grey, 0, 28.8, 0);
+  for (let k = 0; k < 8; k += 1) {
+    const a = (k * Math.PI) / 4 + Math.PI / 8;
+    rod([Math.cos(a) * 16.1, 15.4, Math.sin(a) * 16.1], [Math.cos(a) * 14.6, 28.6, Math.sin(a) * 14.6], 0.35, grey, 6);
+  }
+  // Cabin turned on a lathe: a waisted body, a band of windows, a domed roof with a docking ring.
+  add(lathe([[0, 0], [12.5, 0], [14, 2.5], [13.6, 9], [12, 12.5], [9.5, 14.5], [5, 16], [3.2, 16.4], [3.2, 18], [0, 18]]), white, 0, 29, 0);
+  for (let k = 0; k < 6; k += 1) {
+    const a = (k * Math.PI) / 3 + 0.3;
+    const win = add(roundedBox(4.2, 2.2, 0.6, 0.5), glass, Math.cos(a) * 13.55, 36.3, Math.sin(a) * 13.55);
+    win.rotation.y = -a + Math.PI / 2;
+  }
+  add(new THREE.TorusGeometry(3.6, 0.5, 8, 24), grey, 0, 45.6, 0, Math.PI / 2);
+  // Hatch on the ladder side, with its frame.
+  add(roundedBox(1, 6.5, 5, 0.4), grey, 13.9, 33.5, 0, 0, 0, 0.12);
+  add(roundedBox(1.2, 0.6, 2, 0.2), dark, 14.4, 33.5, 0);
+  // RCS quads on four booms, each four nozzles.
+  for (let k = 0; k < 4; k += 1) {
+    const a = (k * Math.PI) / 2 + Math.PI / 4;
+    const cx = Math.cos(a) * 15.6;
+    const cz = Math.sin(a) * 15.6;
+    add(roundedBox(2.2, 2.2, 2.2, 0.4), white, cx, 40, cz, 0, -a, 0);
+    for (const [dx, dy, dz] of [[0, 1, 0], [0, -1, 0], [1, 0, 0], [0, 0, 1]]) {
+      const v = new THREE.Vector3(dx, dy, dz);
+      if (dx) v.set(Math.cos(a), 0, Math.sin(a));
+      if (dz) v.set(-Math.sin(a), 0, Math.cos(a));
+      const n = add(new THREE.CylinderGeometry(0.3, 0.6, 1.2, 10), dark, cx + v.x * 1.6, 40 + v.y * 1.6, cz + v.z * 1.6);
+      n.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), v);
+    }
+  }
+  // Engine bell under the stage, its throat faintly warm.
+  add(lathe([[3.2, 0], [4.2, -1.5], [6, -5], [8.2, -8.5], [8.8, -9.2]]), new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 0.4, metalness: 0.85, side: THREE.DoubleSide }), 0, 15, 0);
+  add(new THREE.CircleGeometry(3.3, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 0.35, 0.12) }), 0, 14.4, 0, Math.PI / 2);
+  // Four legs: main strut with its shock absorber, two side braces, a dish pad on a ball foot.
   for (let k = 0; k < 4; k += 1) {
     const a = Math.PI / 4 + (k * Math.PI) / 2;
     const cx = Math.cos(a);
     const cz = Math.sin(a);
-    const leg = add(new THREE.CylinderGeometry(0.9, 0.9, 26, 6), dark, cx * 19, 12, cz * 19);
-    leg.lookAt(cx * 26, 0, cz * 26);
-    leg.rotateX(Math.PI / 2);
-    leg.position.set(cx * 20, 12, cz * 20);
-    add(new THREE.CylinderGeometry(4.2, 4.6, 1.2, 14), dark, cx * 26, 0.6, cz * 26);
+    const sx = -cz;
+    const sz = cx;
+    const foot = [cx * 26, 2.4, cz * 26];
+    rod([cx * 16, 26, cz * 16], [cx * 22, 12, cz * 22], 1.1, grey);
+    rod([cx * 22, 12, cz * 22], foot, 0.8, white);
+    add(new THREE.CylinderGeometry(1.6, 1.6, 3, 12), dark, cx * 22, 12, cz * 22);
+    for (const s of [-1, 1]) rod([cx * 15.5 + sx * s * 7, 16, cz * 15.5 + sz * s * 7], [cx * 22, 12, cz * 22], 0.45, grey, 6);
+    add(new THREE.SphereGeometry(1.2, 12, 8), dark, ...foot);
+    add(lathe([[0, 0], [4.6, 0], [4.9, 0.6], [4.4, 1.4], [1.2, 2]], 24), grey, cx * 26, 0, cz * 26);
   }
-  add(new THREE.CylinderGeometry(0.4, 0.4, 16, 6), dark, 5, 52, 0);
-  add(new THREE.CylinderGeometry(5, 0.6, 1.8, 16), white, 5, 60, 0, 0.5, 0, 0);
-  const beacon = add(new THREE.SphereGeometry(1.6, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.6, 0.3) }), -5, 46, 0);
+  // Ladder down the leg under the hatch.
+  {
+    const a = Math.PI / 4;
+    const top = [Math.cos(a) * 16.5, 28, Math.sin(a) * 16.5];
+    const bot = [Math.cos(a) * 24, 3, Math.sin(a) * 24];
+    const side = [-Math.sin(a) * 1.6, 0, Math.cos(a) * 1.6];
+    for (const s of [-1, 1]) rod(top.map((v, i) => v + side[i] * s), bot.map((v, i) => v + side[i] * s), 0.22, grey, 6);
+    for (let k = 1; k < 9; k += 1) {
+      const t = k / 9;
+      const p = top.map((v, i) => v + (bot[i] - v) * t);
+      rod(p.map((v, i) => v - side[i]), p.map((v, i) => v + side[i]), 0.16, grey, 5);
+    }
+  }
+  // Mast with a high-gain dish, and the beacon.
+  add(new THREE.CylinderGeometry(0.4, 0.5, 14, 8), grey, 5, 52, 0);
+  const dish = add(dishGeometry(5.2, 1.9), new THREE.MeshStandardMaterial({ color: 0xeef1f5, roughness: 0.3, metalness: 0.25, side: THREE.DoubleSide }), 5, 59.5, 0, 0.5, 0, 0.3);
+  add(new THREE.CylinderGeometry(0.08, 0.08, 3, 4), grey, 0, 1.6, 0, 0, 0, 0, dish);
+  const beacon = add(new THREE.SphereGeometry(1.4, 14, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.6, 0.3) }), -5, 47.6, 0);
+  add(new THREE.CylinderGeometry(0.5, 0.6, 1.4, 8), dark, -5, 46.2, 0);
   g.userData.beacon = beacon;
   return g;
 }
@@ -845,6 +928,7 @@ function buildSurface(view, game) {
         uSpacing: { value: STEP * surface.cell },
         uRelief: { value: RELIEF },
         uAir: { value: air },
+        uStorm: { value: 0 },
       },
       vertexShader: TERRAIN_VERTEX,
       fragmentShader: TERRAIN_FRAGMENT,
@@ -855,7 +939,7 @@ function buildSurface(view, game) {
 
   const skyMesh = new THREE.Mesh(
     new THREE.SphereGeometry(40000, 48, 24),
-    new THREE.ShaderMaterial({ uniforms: { uSun: { value: sunDir }, uSunCol: { value: sunColor.clone().multiplyScalar(0.6) }, uSky: { value: sky }, uAir: { value: air }, uTime: { value: 0 } }, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false }),
+    new THREE.ShaderMaterial({ uniforms: { uSun: { value: sunDir }, uSunCol: { value: sunColor.clone().multiplyScalar(0.6) }, uSky: { value: sky }, uAir: { value: air }, uTime: { value: 0 }, uStorm: { value: 0 } }, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false }),
   );
   skyMesh.frustumCulled = false;
   skyMesh.renderOrder = -2;
@@ -897,13 +981,13 @@ function buildSurface(view, game) {
   const rng = createRng(hashSeed(surface.seed, 'models'));
   // Boulders: lumpy rock from a few seeded waves over a sphere, the faces turned up to the sky in the
   // world's light tone (frost, dust, ash) and the flanks in its bare rock.
-  const boulderMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, envMapIntensity: 0.5 });
-  const capTone = colorOf(BOULDER[type] ?? '#9a9088');
+  const boulderMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, envMapIntensity: 0.4, flatShading: true });
+  const capTone = colorOf(BOULDER[type] ?? '#9a9088').multiplyScalar(0.8);
   const flankTone = capTone.clone().lerp(colorOf(ROCK[type] ?? '#6a625a'), 0.92).multiplyScalar(0.8);
   for (const b of surface.boulders) {
-    const geoB = new THREE.IcosahedronGeometry(1, 4);
+    const geoB = new THREE.IcosahedronGeometry(1, 3);
     const p = geoB.attributes.position;
-    const waves = Array.from({ length: 4 }, (_, k) => ({ d: new THREE.Vector3(rng.next() - 0.5, rng.next() - 0.5, rng.next() - 0.5).normalize(), f: 2 + k * 2.3, a: 0.16 / (1 + k * 0.8), ph: rng.next() * 6.28 }));
+    const waves = Array.from({ length: 7 }, (_, k) => ({ d: new THREE.Vector3(rng.next() - 0.5, rng.next() - 0.5, rng.next() - 0.5).normalize(), f: 1.8 + k * 2.1, a: 0.26 / (1 + k * 0.55), ph: rng.next() * 6.28 }));
     const v = new THREE.Vector3();
     const colors = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i += 1) {
@@ -1049,8 +1133,11 @@ function placeRover(s3, rover, time) {
   r.position.set(rover.x, y + (rover.bump ? Math.sin(time * 40) * 0.6 : 0), rover.y);
   r.rotation.set(0, 0, 0);
   r.rotateY(-rover.angle);
-  r.rotateZ(Math.atan2(ahead, 28));
-  r.rotateX(Math.atan2(side, 20));
+  // Pitch up the slope ahead; roll so the higher side rides higher (a turn about +X lowers the +Z flank,
+  // so the angle is negated). Both held to what the suspension could take.
+  const clampTilt = (v, m) => Math.max(-m, Math.min(m, v));
+  r.rotateZ(clampTilt(Math.atan2(ahead, 28), 0.5));
+  r.rotateX(clampTilt(-Math.atan2(side, 20), 0.42));
   s3.roverShadow.position.set(rover.x - s3.sunDir.x * 6, y + 0.7, rover.y - s3.sunDir.z * 6);
   return y;
 }
@@ -1183,6 +1270,13 @@ export function renderSurface3D(view, game, time, box, still = false) {
     aimWorld(s3.overhead.world, s3.sunDir, time);
   }
   const wu = s3.weather.material.uniforms;
+  const weather = weatherAt(surface, surface.clock ?? 0);
+  const step = Math.min(0.1, Math.max(0, time - (s3.weatherTime ?? time)));
+  s3.weatherTime = time;
+  wu.uDrift.value.addScaledVector(s3.weather.userData.wind, step * (0.45 + 1.4 * weather.level));
+  wu.uLevel.value = weather.level;
+  s3.terrain.material.uniforms.uStorm.value = weather.storm;
+  s3.sky.material.uniforms.uStorm.value = weather.storm;
   wu.uTime.value = time;
   wu.uCam.value.copy(camera.position);
   wu.uPx.value = (box.h * scale * 0.5) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));

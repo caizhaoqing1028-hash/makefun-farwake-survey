@@ -6,6 +6,7 @@ import { atLander, siteInReach } from './rover.js';
 import { drawContractsPanel, drawDamageVignette, drawResourcePanel, drawSurveyLog, drawToasts, panel } from './hud.js';
 import { drawRoverBody, renderTerrain } from './draw-surface.js';
 import { adviseSurfaceMoves } from './advisor.js';
+import { weatherAt } from './weather.js';
 import { COLORS, FONT, PLANET_TYPES, VIEW } from './config.js';
 import { hintBar, movesPlate, ruler, spacedText } from './ui-kit.js';
 import { LOG_BOX, MAP_BOX as CORNER_BOX, drawNextStrip, drawTopBar } from './hud-bar.js';
@@ -173,9 +174,75 @@ function drawRoverStrip(ctx, game, time, x, y, w, h) {
   ctx.fillStyle = COLORS.amber;
   ctx.fillText(`${done}/${surface.sites.length}`, x + w - 12, y + 57);
   ctx.font = `600 12px ${FONT.ui}`;
-  ctx.fillStyle = rover.hazard ? COLORS.red : COLORS.dim;
   ctx.textAlign = 'left';
-  ctx.fillText(rover.hazard ? `IN ${rover.hazard.label}: HULL WEARS` : 'TERRAIN NOMINAL · SAMPLES', x + 12, y + 78);
+  const weather = weatherAt(surface, surface.clock ?? 0);
+  if (rover.hazard) {
+    ctx.fillStyle = COLORS.red;
+    ctx.fillText(`IN ${rover.hazard.label}: HULL WEARS`, x + 12, y + 78);
+  } else if (weather.active) {
+    ctx.fillStyle = COLORS.amber;
+    ctx.fillText(`${weather.name} · SLOWED · ${Math.ceil(weather.left)} S LEFT`, x + 12, y + 78);
+  } else if (weather.warn) {
+    ctx.fillStyle = COLORS.amber;
+    ctx.fillText(`${weather.name} IN ${Math.ceil(weather.eta)} S · FIND COVER OR DRILL`, x + 12, y + 78);
+  } else {
+    ctx.fillStyle = COLORS.dim;
+    ctx.fillText(`WIND ${Math.round(weather.level * 100)}% · TERRAIN NOMINAL`, x + 12, y + 78);
+  }
+  // The weather gauge: a thin bar along the strip's foot, amber when a storm is due or blowing.
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+  ctx.fillRect(x + 12, y + h - 6, w - 24, 2);
+  ctx.fillStyle = weather.active || weather.warn ? COLORS.amber : COLORS.cyan;
+  ctx.fillRect(x + 12, y + h - 6, (w - 24) * weather.level, 2);
+}
+
+/**
+ * The storm warning over the rover's cab: a pulsing amber sign with "!" and a line under it, from the
+ * moment a storm is called until it has passed. `at` is the rover's screen point.
+ */
+export function drawWeatherWarning(ctx, game, at, time) {
+  const weather = weatherAt(game.surface, game.surface.clock ?? 0);
+  if (!at || !at.visible || (!weather.warn && !weather.active)) return;
+  const x = at.x;
+  const y = at.y - 62 + Math.sin(time * 4) * 3;
+  const blowing = weather.active;
+  const pulse = 0.65 + 0.35 * Math.sin(time * (blowing ? 9 : 6));
+  ctx.save();
+  // A soft ring going out from the sign.
+  const ring = (time * 1.4) % 1;
+  ctx.strokeStyle = `rgba(255, 176, 58, ${0.5 * (1 - ring)})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x, y - 4, 16 + ring * 26, 0, Math.PI * 2);
+  ctx.stroke();
+  // The sign: a rounded amber triangle with a dark "!".
+  ctx.shadowColor = 'rgba(255, 160, 40, 0.8)';
+  ctx.shadowBlur = 14 * pulse;
+  ctx.fillStyle = blowing ? `rgba(255, 92, 60, ${0.85 + 0.15 * pulse})` : `rgba(255, 176, 58, ${0.85 + 0.15 * pulse})`;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = ctx.fillStyle;
+  ctx.beginPath();
+  ctx.moveTo(x, y - 22);
+  ctx.lineTo(x + 18, y + 9);
+  ctx.lineTo(x - 18, y + 9);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#16110a';
+  ctx.textAlign = 'center';
+  ctx.font = `900 20px ${FONT.ui}`;
+  ctx.fillText('!', x, y + 6);
+  // What it is and when.
+  const text = blowing ? `${weather.name} · ${Math.ceil(weather.left)} S` : `${weather.name} IN ${Math.ceil(weather.eta)} S`;
+  ctx.font = `800 12px ${FONT.ui}`;
+  const tw = ctx.measureText(text).width + 16;
+  ctx.fillStyle = 'rgba(12, 14, 20, 0.72)';
+  ctx.fillRect(x - tw / 2, y + 16, tw, 18);
+  ctx.fillStyle = blowing ? '#ff8a66' : COLORS.amber;
+  ctx.fillText(text, x, y + 29);
+  ctx.restore();
 }
 
 /** The instruments over the 3D ground: the pilot view's bar and strip, the log, the rover, the map. */

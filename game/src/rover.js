@@ -36,11 +36,11 @@ export function createRover(lander) {
 
 /**
  * Drive the rover for dt seconds. `controls` is { turn, thrust, brake }. `hazard` is the zone it is
- * in (or null). Returns true when it hit a boulder this step.
+ * in (or null); `drag` is the weather's { speed, drain } factors. Returns true when it hit a boulder.
  */
-export function stepRover(surface, rover, controls, hazard, dt) {
+export function stepRover(surface, rover, controls, hazard, dt, drag = { speed: 1, drain: 1 }) {
   const powered = rover.battery > 0;
-  const top = ROVER.maxSpeed * (hazard ? hazard.slow : 1);
+  const top = ROVER.maxSpeed * (hazard ? hazard.slow : 1) * drag.speed;
   if (powered && controls.thrust) rover.speed += ROVER.accel * dt;
   else if (powered && controls.brake) rover.speed -= (rover.speed > 0 ? ROVER.accel * 1.4 : ROVER.reverse) * dt;
   else rover.speed *= Math.exp(-ROVER.drag * dt);
@@ -48,7 +48,7 @@ export function stepRover(surface, rover, controls, hazard, dt) {
   // Steering bites with speed, with a slow pivot when nearly stopped.
   const grip = Math.max(0.35, Math.min(1, Math.abs(rover.speed) / 70)) * Math.sign(rover.speed || 1);
   if (powered) rover.angle += controls.turn * ROVER.steer * grip * dt;
-  if (powered && (controls.thrust || controls.brake || controls.turn)) rover.battery = Math.max(0, rover.battery - ROVER.drainPerSecond * dt * (controls.thrust ? 1 : 0.4));
+  if (powered && (controls.thrust || controls.brake || controls.turn)) rover.battery = Math.max(0, rover.battery - ROVER.drainPerSecond * drag.drain * dt * (controls.thrust ? 1 : 0.4));
 
   rover.x += Math.cos(rover.angle) * rover.speed * dt;
   rover.y += Math.sin(rover.angle) * rover.speed * dt;

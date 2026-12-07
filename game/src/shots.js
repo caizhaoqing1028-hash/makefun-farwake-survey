@@ -8,6 +8,7 @@ import { bodyPositionAt } from './system-gen.js';
 import { beginJump, chooseUpgrade, createGame, dismissCard, jumpCheck, updateFlight, updateWarp, useContextAction } from './game.js';
 import { isLandable, landOn, liftOff, updateSurface } from './landing.js';
 import { STEP } from './config.js';
+import { weatherAt } from './weather.js';
 import { FOCUS, createCamera, snapCamera } from './camera.js';
 import { jumpFuelCost } from './ship.js';
 
@@ -349,9 +350,31 @@ function stageSurface(game, camera) {
   const order = game.surface.sites.slice().sort((a, b) => Math.hypot(a.x - game.surface.lander.x, a.y - game.surface.lander.y) - Math.hypot(b.x - game.surface.lander.x, b.y - game.surface.lander.y));
   driveAndDrill(game, order[0]);
   driveAndDrill(game, order[1]);
+  // Parked, until the next storm is called; then off toward the third site with the warning up.
+  for (let i = 0; i < 60 * 150; i += 1) {
+    const w = weatherAt(game.surface, game.surface.clock ?? 0);
+    if (w.warn && w.eta < 7.6) break;
+    updateSurface(game, IDLE, STEP);
+  }
   driveToward(game, order[2], 240);
   snapCamera(camera, game.ship);
   return { mode: 'surface', logGlow: 0.6 };
+}
+
+/** Just down: the rover rolling off beside the lander, nothing sampled yet. */
+function stageTouchdown(game, camera) {
+  openingRun(game);
+  const landables = game.system.bodies.filter(isLandable);
+  landables.sort((a, b) => SURFACE_PREFERENCE.indexOf(a.type) - SURFACE_PREFERENCE.indexOf(b.type));
+  const world = landables[0];
+  if (!world.scanned) surveyBody(game, world);
+  landOn(game, world);
+  const lander = game.surface.lander;
+  // A short roll out, turned back toward the lander so it stands ahead of the rover.
+  driveToward(game, { x: lander.x + 160, y: lander.y + 90 }, 20);
+  driveToward(game, { x: lander.x - 300, y: lander.y - 40 }, 360);
+  snapCamera(camera, game.ship);
+  return { mode: 'surface' };
 }
 
 /** The end of a winning run: decoded, home by the fold lane, uploaded, rated. */
@@ -392,7 +415,7 @@ export function stageTitleScene(game, camera) {
   return { mode: 'title', pilot: false };
 }
 
-const SCENES = { pilot: stagePilot, deep: stageDeepFlight, title: stageTitleScene, anomaly: stageAnomaly, surface: stageSurface, flight: stageFlight, starmap: stageStarmap, discovery: stageDiscovery, report: stageReport };
+const SCENES = { pilot: stagePilot, deep: stageDeepFlight, title: stageTitleScene, anomaly: stageAnomaly, surface: stageSurface, touchdown: stageTouchdown, flight: stageFlight, starmap: stageStarmap, discovery: stageDiscovery, report: stageReport };
 
 /** Build the named scene for `seed`; returns the state main.js renders. */
 export function stageShot(name, seed) {
