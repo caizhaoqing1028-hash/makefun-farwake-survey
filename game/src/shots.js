@@ -279,7 +279,17 @@ function stageDiscovery(game, camera) {
   snapCamera(camera, game.ship);
   camera.x = (game.ship.x + subject.x) / 2 + 120;
   camera.y = (game.ship.y + subject.y) / 2;
-  return { mode: 'card', cardAge: 2, logGlow: 1, card };
+  // In the pilot's view: stand on the star's side of the world, close, so it fills the space
+  // right of the card, lit.
+  const d = Math.hypot(subject.x, subject.y) || 1;
+  const sx = -subject.x / d;
+  const sz = -subject.y / d;
+  const R = subject.radius;
+  const shotCamera = {
+    pos: [subject.x + sx * R * 4.8 - sz * R * 1.4, R * 1.1, subject.y + sz * R * 4.8 + sx * R * 1.4],
+    target: [subject.x - sz * R * 1.5, -R * 0.15, subject.y + sx * R * 1.5],
+  };
+  return { mode: 'card', cardAge: 2, logGlow: 1, card, shotCamera };
 }
 
 /** An anomaly's card: three upgrades, one to keep. */

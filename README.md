@@ -9,7 +9,8 @@ Wake Station into the Farwake Cluster, a cluster no one has charted, where somet
 keeps repeating a signal. You have **40 days** and one tank.
 
 - **Two views of one flight**: the pilot's 3D view behind the ship (the default) and the tactical
-  map from above; V switches between them at any moment, the rules are the same in both.
+  map from above; V switches between them at any moment, the rules are the same in both. On the
+  ground the rover drives a 3D landscape raised from the world's own height field.
 - **Fly** with real momentum: thrust, turn, brake, boost. Stars and worlds pull on the ship; the
   dotted line ahead shows where you will coast, and warns of an impact.
 - **Scan** worlds and sites by holding Space in scanner range: rings go out, four readings light
@@ -44,12 +45,17 @@ How it looks, and where it comes from:
   seas, drifting cloud decks that shadow the ground, glowing lava channels, banded gas giants with
   a storm, rings of thousands of ringlets that shadow their planet and fall into its shadow, a
   boiling star and a warped-nebula sky. The same shaders render the worlds in the map view and on
-  the discovery card, so every view shows the same planet.
+  the discovery card, and the map view's ship is the 3D model seen from above.
 - **The ship, Kestrel-9, was modelled in Blender by a script** (art/build_kestrel.py: lofted hull,
   ring antennas, foil tanks, radiators, engine bell) and exported as a small binary mesh
   (game/assets/kestrel.bin); in game its hull is plated, reflective and lit.
+- **The ground in 3D** (game/src/surface-view-3d.js): the surface's height field as terrain,
+  painted per pixel with each world's palette and its hazards (flowing lava pools, radiation
+  rings, crevasses, dust, bogs), under a sky that suits the air with the system's star and a
+  giant world hanging over the horizon; the rover, lander and every kind of site are modelled.
 - **A camera pipeline** (game/src/post-3d.js): multisampled HDR, a five-level bloom, a filmic
-  tone curve and a vignette.
+  tone curve, a lens's colour fringe, film grain and a vignette; in flight, dust streaks past,
+  the exhaust is a flickering shader plume, the scan is a holographic dial and the star flares.
 - **three.js r170** is vendored in game/vendor/ (MIT, licence beside it). Without WebGL2 the game
   falls back to its painted 2D look. Every sound is synthesised with WebAudio; there are no
   downloaded images, audio files or fonts.
@@ -89,6 +95,7 @@ game/src/main.js                boot, loop, screens
 game/src/pilot-view-3d.js       the pilot's 3D view (three.js) and the planet portraits for 2D
 game/src/world-shaders.js       GLSL: worlds, rings, atmospheres, the star, the sky, point stars
 game/src/post-3d.js             HDR buffer, bloom, tone curve, letterbox
+game/src/surface-view-3d.js     the ground in 3D: terrain, sky, rover, lander, sites
 game/src/hud-bar.js             the cockpit instruments over the 3D view
 game/src/game.js                the expedition object and its rules (flight step, E actions, jumps)
 game/src/cluster-gen.js         the cluster: systems by depth, lanes and their costs, the secrets

@@ -251,7 +251,7 @@ export function drawCockpitHud(ctx, game, time, placed, logGlow) {
   if (!game.card) drawNextStrip(ctx, game.advice?.moves, 'SURVEY COMPUTER · NEXT MOVE');
   drawMiniStarmap(ctx, game, time, MAP_BOX);
   drawSurveyLog(ctx, game, logGlow, LOG_BOX);
-  drawToasts(ctx, game);
+  if (!game.card) drawToasts(ctx, game);
   const action = game.landing && game.landing.ready ? `[L] LAND ON ${game.landing.body.name.toUpperCase()}` : '[W] THRUST · [A][D] TURN · [SPACE] SCAN · [V] MAP VIEW';
   if (!game.card) hintBar(ctx, action, 616, VIEW.height - 24, COLORS.text);
 }

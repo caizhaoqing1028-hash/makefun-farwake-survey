@@ -2,7 +2,7 @@
 // the expedition report. Flight advances in fixed 1/60 s steps; everything is drawn at 1280x720
 // and scaled to fit the window. ?seed=N fixes the cluster; ?shot=NAME stages a screenshot scene
 // (see shots.js), paints it and sets window.__shotReady.
-import { createPortraits, createView3D, renderView3D } from './pilot-view-3d.js';
+import { createPortraits, createView3D, renderView3D, warmView3D } from './pilot-view-3d.js';
 import { createGame, beginJump, chooseUpgrade, dismissCard, getSystem, isStranded, jumpCheck, updateFlight, updateWarp, useContextAction, toast } from './game.js';
 import { LANDING, atLander, landOn, liftOff, updateSurface, winchRover } from './landing.js';
 import { nearestOpenSite } from './rover.js';
@@ -19,6 +19,7 @@ import { callTow, finalScore, rateExpedition } from './expedition.js';
 import { drawPauseScreen, drawReportScreen, drawTitleScreen, drawWarp } from './screens.js';
 import { createNebula, createStarfield, drawSky, hslToRgb } from './draw-space.js';
 import { usePlanetPortraits } from './draw-planets.js';
+import { useShipSprite } from './draw-ship.js';
 import { createCamera, screenToWorld, snapCamera, updateCamera, zoomCamera } from './camera.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
@@ -77,7 +78,11 @@ const hasWebGL2 = (() => {
     return false;
   }
 })();
-if (hasWebGL2) usePlanetPortraits(createPortraits());
+const portraits = hasWebGL2 ? createPortraits() : null;
+if (portraits) {
+  usePlanetPortraits(portraits);
+  useShipSprite(portraits.ship);
+}
 
 /** The pilot's 3D view, made on first use (it starts WebGL and loads the ship's model). */
 function pilotView() {
@@ -177,6 +182,7 @@ async function runShot(name) {
   state.pilot = (state.pilot ?? true) && hasWebGL2;
   state.still = true;
   if (state.pilot) await pilotView().ready;
+  if (portraits) await portraits.shipReady;
   let painted = 0;
   function paint() {
     render(state);
@@ -194,6 +200,11 @@ function runGame() {
   let game = createGame(seed);
   const camera = createCamera();
   const state = { mode: 'title', game, camera, time: 0, best: loadBest(), selectedId: -1, hoverId: -1, cardAge: 0, logGlow: 0, pilot: hasWebGL2 };
+  // While the title shows, make the pilot's view and compile its shaders in the background.
+  if (hasWebGL2) {
+    const v = pilotView();
+    v.ready.then(() => warmView3D(v, game));
+  }
   let accumulator = 0;
   let last = performance.now();
   let lowFuelWarned = false;

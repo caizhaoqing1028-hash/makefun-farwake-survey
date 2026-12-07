@@ -12,6 +12,13 @@ const PARTICLE_COLORS = {
   discovery: [255, 200, 110],
 };
 
+// Where WebGL can, the hull is the Blender model rendered from above (createPortraits in
+// pilot-view-3d.js); the painted hull below is the fallback.
+let sprite = null;
+export function useShipSprite(source) {
+  sprite = source;
+}
+
 /** The ship's silhouette at screen (x, y), facing `angle`, `scale` times its 1:1 size. */
 export function drawShipHull(ctx, x, y, angle, scale, ship, time) {
   ctx.save();
@@ -53,6 +60,15 @@ export function drawShipHull(ctx, x, y, angle, scale, ship, time) {
     ctx.arc(-24, 0, 36, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
+  }
+
+  const rendered = sprite ? sprite() : null;
+  if (rendered) {
+    // The model's frame is 8 Blender units square; one unit is drawn 10 of the painted hull's pixels.
+    const half = 4 * 10;
+    ctx.drawImage(rendered, -half, -half, half * 2, half * 2);
+    ctx.restore();
+    return;
   }
 
   // Ring antennas on either side: the Kestrel's mark.

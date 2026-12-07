@@ -323,6 +323,20 @@ function setLine(line, points, y = 0) {
   line.visible = points.length > 1;
 }
 
+/**
+ * Build the system the ship starts in and compile every shader it needs in the background
+ * (compileAsync), so the first frame of the pilot's view does not stall while the title shows.
+ */
+export function warmView3D(view, game) {
+  if (view.systemId !== game.system.id) buildSystem(view, game);
+  const ship = game.ship;
+  const cam = chaseCamera(ship);
+  view.camera.position.set(...cam.pos);
+  view.camera.lookAt(...cam.target);
+  view.camera.updateMatrixWorld();
+  return view.renderer.compileAsync(view.scene, view.camera).catch(() => {});
+}
+
 /** Where the chase camera sits: behind and above the ship, looking past it the way it flies. */
 export function chaseCamera(ship) {
   const fx = Math.cos(ship.angle);
@@ -558,12 +572,36 @@ export function createPortraits() {
   const camera = new THREE.PerspectiveCamera(10, 1, 1, 1e6);
   const groups = new Map();
   const shots = new Map();
+  // The ship from above, for the 2D views: rendered once the model has loaded.
+  let shipCanvas = null;
+  const shipReady = fetch(new URL('../assets/kestrel.bin', import.meta.url))
+    .then((r) => r.arrayBuffer())
+    .then((buffer) => {
+      const shipScene = new THREE.Scene();
+      shipScene.add(shipFromBytes(buffer));
+      const key = new THREE.DirectionalLight(0xffffff, 3.2);
+      key.position.set(-2, 6, -3);
+      const rim = new THREE.DirectionalLight(0x9fd0ff, 1.2);
+      rim.position.set(3, 2, 4);
+      shipScene.add(key, rim, new THREE.AmbientLight(0x8fa6c8, 0.5));
+      const top = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.1, 50);
+      top.position.set(0, 20, 0);
+      top.up.set(0, 0, -1);
+      top.lookAt(0, 0, 0);
+      renderer.setSize(256, 256, false);
+      post.render(shipScene, top, { x: 0, y: 0, w: 256, h: 256 }, 1);
+      shipCanvas = document.createElement('canvas');
+      shipCanvas.width = 256;
+      shipCanvas.height = 256;
+      shipCanvas.getContext('2d').drawImage(canvas, 0, 0);
+    })
+    .catch(() => {});
   // Seen from low over the ring plane, as the painted views show ringed worlds.
   const elevation = 0.32;
   const right = new THREE.Vector3();
   const up = new THREE.Vector3();
   const toward = new THREE.Vector3();
-  return (body, r, lightAngle) => {
+  const portrait = (body, r, lightAngle) => {
     const extent = body.rings ? (body.rings.outer / body.radius) * 1.04 : 1.22;
     const want = Math.max(64, Math.min(1024, 2 ** Math.ceil(Math.log2(r * 2 * extent * 1.5))));
     const turn = Math.round(lightAngle / 0.05);
@@ -602,4 +640,7 @@ export function createPortraits() {
     shots.set(key, shot);
     return shot;
   };
+  portrait.ship = () => shipCanvas;
+  portrait.shipReady = shipReady;
+  return portrait;
 }
