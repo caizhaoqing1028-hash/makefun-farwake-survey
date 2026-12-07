@@ -27,15 +27,26 @@ export function ruler(ctx, x, y, w, color = 'rgba(120, 190, 230, 0.4)', step = 8
  * A survey plate: dark glass, a hairline frame with registration corners, and (with a title) an
  * index tab, the title in spaced caps and a scale-bar rule under it.
  */
+/** Over the 3D views the plates are frosted glass (the view blurs beneath them), so they fill lighter. */
+export const glass = { on: false };
+
 export function plate(ctx, x, y, w, h, title, index) {
   ctx.save();
   const fill = ctx.createLinearGradient(0, y, 0, y + h);
-  fill.addColorStop(0, 'rgba(14, 25, 44, 0.9)');
-  fill.addColorStop(1, 'rgba(5, 10, 20, 0.86)');
+  fill.addColorStop(0, glass.on ? 'rgba(14, 26, 46, 0.6)' : 'rgba(14, 25, 44, 0.9)');
+  fill.addColorStop(1, glass.on ? 'rgba(5, 10, 20, 0.66)' : 'rgba(5, 10, 20, 0.86)');
   ctx.fillStyle = fill;
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, 6);
   ctx.fill();
+  if (glass.on) {
+    // The pane's sheen along its top edge.
+    const sheen = ctx.createLinearGradient(0, y, 0, y + 26);
+    sheen.addColorStop(0, 'rgba(200, 230, 255, 0.09)');
+    sheen.addColorStop(1, 'rgba(200, 230, 255, 0)');
+    ctx.fillStyle = sheen;
+    ctx.fill();
+  }
   ctx.strokeStyle = EDGE;
   ctx.lineWidth = 1;
   ctx.stroke();
@@ -186,7 +197,7 @@ export function hintBar(ctx, text, cx, y, color) {
   ctx.font = `700 16px ${FONT.ui}`;
   const parts = splitKeys(text);
   const w = keyTextWidth(ctx, parts) + 32;
-  ctx.fillStyle = 'rgba(4, 10, 20, 0.88)';
+  ctx.fillStyle = glass.on ? 'rgba(4, 10, 20, 0.62)' : 'rgba(4, 10, 20, 0.88)';
   ctx.beginPath();
   ctx.roundRect(cx - w / 2, y - 21, w, 32, 6);
   ctx.fill();

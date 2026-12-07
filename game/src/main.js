@@ -25,7 +25,8 @@ import { createInput } from './input.js';
 import { createSound } from './sound.js';
 import { loadBest, saveBest } from './save.js';
 import { stageShot, stageTitleScene } from './shots.js';
-import { LOG_BOX, drawCockpitHud } from './hud-bar.js';
+import { LOG_BOX, MAP_BOX, drawCockpitHud } from './hud-bar.js';
+import { glass } from './ui-kit.js';
 import { drawAnomaly, drawRelic, drawSignalSource, drawStation, drawWreck } from './draw-sites.js';
 import { createRng, hashSeed } from './rng.js';
 import { COLORS, FONT, SHIP, STEP, VIEW } from './config.js';
@@ -98,6 +99,10 @@ function ensureNebula(game) {
 }
 
 /** Paint one frame of `state` ({ mode, game, camera, time, ... }). */
+// The instrument bar and the advice strip, frosted over the 3D views (see post-3d.js).
+const TOP_PANE = { x: -10, y: -10, w: 1300, h: 75 };
+const STRIP_PANE = { x: 250, y: 74, w: 780, h: 58 };
+
 /** Names over the 3D ground: each site's plate, the lander, the drill's progress. */
 function drawGroundLabels(ctx, game, placed, time) {
   for (const p of placed.sites) {
@@ -126,10 +131,13 @@ function render(state) {
   if (state.pilot && game.surface && (mode === 'surface' || mode === 'paused')) {
     // On the ground in 3D: the rover's chase camera, labels and the surface instruments above.
     canvas3d.classList.add('on');
+    pilotView().post.setGlass([TOP_PANE, STRIP_PANE, LOG_BOX, MAP_BOX, { x: MAP_BOX.x, y: MAP_BOX.y - 98, w: MAP_BOX.w, h: 90 }]);
     const placed = renderSurface3D(pilotView(), game, time, box, !!state.still);
     beginPaint(true);
     drawGroundLabels(ctx, game, placed, time);
+    glass.on = true;
     drawGroundHud(ctx, game, time, state.logGlow ?? 0);
+    glass.on = false;
     if (mode === 'paused') drawPauseScreen(ctx);
     ctx.restore();
     return;
@@ -137,9 +145,12 @@ function render(state) {
   if (state.pilot && flying && !game.surface) {
     // The pilot's view: the 3D scene below, the cockpit instruments on the clear 2D canvas above.
     canvas3d.classList.add('on');
+    pilotView().post.setGlass(game.card ? [TOP_PANE, LOG_BOX, MAP_BOX] : [TOP_PANE, STRIP_PANE, LOG_BOX, MAP_BOX]);
     const placed = renderView3D(pilotView(), game, time, box, plan, state.shotCamera ?? null);
     beginPaint(true);
+    glass.on = true;
     drawCockpitHud(ctx, game, time, placed, state.logGlow ?? 0);
+    glass.on = false;
     if (mode === 'card' && game.card) drawDiscoveryCard(ctx, game.card, time, state.cardAge ?? 1, game.expedition.signalDecoded, LOG_BOX);
     if (mode === 'paused') drawPauseScreen(ctx);
     ctx.restore();

@@ -17,8 +17,8 @@ export const MAP_BOX = { x: 14, y: 532, w: 270, h: 174 };
 
 function barBackground(ctx) {
   const g = ctx.createLinearGradient(0, 0, 0, 64);
-  g.addColorStop(0, 'rgba(6, 12, 24, 0.92)');
-  g.addColorStop(1, 'rgba(6, 12, 24, 0.7)');
+  g.addColorStop(0, 'rgba(6, 12, 24, 0.72)');
+  g.addColorStop(1, 'rgba(6, 12, 24, 0.5)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, VIEW.width, 64);
   ctx.fillStyle = 'rgba(120, 190, 230, 0.35)';
@@ -93,7 +93,7 @@ export function drawNextStrip(ctx, moves, label) {
   const y = 74;
   const w = 780;
   const h = 58;
-  ctx.fillStyle = 'rgba(6, 12, 24, 0.82)';
+  ctx.fillStyle = 'rgba(6, 12, 24, 0.6)';
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, 7);
   ctx.fill();

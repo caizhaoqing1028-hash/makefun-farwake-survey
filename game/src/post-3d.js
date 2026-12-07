@@ -15,8 +15,10 @@ const BRIGHT_FRAGMENT = `
 uniform sampler2D tSrc;
 uniform float uThreshold;
 varying vec2 vUv;
+// A pixel the scene left as NaN or infinity reads as black, so no blur can spread it.
+vec3 safe(vec3 v) { return all(lessThan(abs(v), vec3(60000.0))) ? v : vec3(0.0); }
 void main() {
-  vec3 c = texture2D(tSrc, vUv).rgb;
+  vec3 c = safe(texture2D(tSrc, vUv).rgb);
   float l = max(c.r, max(c.g, c.b));
   float knee = uThreshold * 0.6;
   float soft = clamp(l - uThreshold + knee, 0.0, 2.0 * knee);
@@ -30,12 +32,14 @@ const BLUR_FRAGMENT = `
 uniform sampler2D tSrc;
 uniform vec2 uStep;
 varying vec2 vUv;
+// A pixel the scene left as NaN or infinity reads as black, so no blur can spread it.
+vec3 safe(vec3 v) { return all(lessThan(abs(v), vec3(60000.0))) ? v : vec3(0.0); }
 void main() {
-  vec3 c = texture2D(tSrc, vUv).rgb * 0.2270270270;
-  c += texture2D(tSrc, vUv + uStep * 1.3846153846).rgb * 0.3162162162;
-  c += texture2D(tSrc, vUv - uStep * 1.3846153846).rgb * 0.3162162162;
-  c += texture2D(tSrc, vUv + uStep * 3.2307692308).rgb * 0.0702702703;
-  c += texture2D(tSrc, vUv - uStep * 3.2307692308).rgb * 0.0702702703;
+  vec3 c = safe(texture2D(tSrc, vUv).rgb) * 0.2270270270;
+  c += safe(texture2D(tSrc, vUv + uStep * 1.3846153846).rgb) * 0.3162162162;
+  c += safe(texture2D(tSrc, vUv - uStep * 1.3846153846).rgb) * 0.3162162162;
+  c += safe(texture2D(tSrc, vUv + uStep * 3.2307692308).rgb) * 0.0702702703;
+  c += safe(texture2D(tSrc, vUv - uStep * 3.2307692308).rgb) * 0.0702702703;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -51,6 +55,9 @@ uniform float uExposure;
 uniform float uAlpha;
 uniform float uVignette;
 uniform float uTime;
+uniform sampler2D tFrost;
+uniform vec4 uGlass[8];
+uniform int uGlassCount;
 varying vec2 vUv;
 vec3 aces(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -58,18 +65,32 @@ vec3 aces(vec3 x) {
 vec3 toSrgb(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
+// A pixel the scene left as NaN or infinity reads as black, so no blur can spread it.
+vec3 safe(vec3 v) { return all(lessThan(abs(v), vec3(60000.0))) ? v : vec3(0.0); }
 float dither(vec2 p) {
   return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
 }
 void main() {
   vec4 scene = texture2D(tScene, vUv);
-  vec3 c = scene.rgb;
+  vec3 c = safe(scene.rgb);
   // A lens's slight colour fringe toward the frame's edges (the full view only).
   vec2 fringe = (vUv - 0.5) * 0.0022 * uVignette;
-  c.r = texture2D(tScene, vUv - fringe).r;
-  c.b = texture2D(tScene, vUv + fringe).b;
+  c.r = safe(texture2D(tScene, vUv - fringe).rgb).r;
+  c.b = safe(texture2D(tScene, vUv + fringe).rgb).b;
   vec3 b = texture2D(tB0, vUv).rgb * 0.9 + texture2D(tB1, vUv).rgb * 0.8 + texture2D(tB2, vUv).rgb * 0.7
          + texture2D(tB3, vUv).rgb * 0.6 + texture2D(tB4, vUv).rgb * 0.55;
+  // Frosted glass: under the instrument plates the view is seen blurred, as through a pane.
+  vec2 px = vec2(vUv.x * 1280.0, (1.0 - vUv.y) * 720.0);
+  float pane = 0.0;
+  for (int i = 0; i < 8; i++) {
+    if (i >= uGlassCount) break;
+    vec4 r = uGlass[i];
+    vec2 halfSize = r.zw * 0.5;
+    vec2 q = abs(px - r.xy - halfSize) - (halfSize - 6.0);
+    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 6.0;
+    pane = max(pane, 1.0 - smoothstep(-1.0, 1.0, d));
+  }
+  c = mix(c, texture2D(tFrost, vUv).rgb * 0.85, pane);
   c += b * uBloom;
   c = aces(c * uExposure);
   vec2 q = (vUv - 0.5) * vec2(1.0, 0.8);
@@ -115,6 +136,9 @@ export function createPost(renderer, { alpha = false } = {}) {
     uAlpha: { value: alpha ? 1 : 0 },
     uVignette: { value: alpha ? 0 : 1 },
     uTime: { value: 0 },
+    tFrost: { value: null },
+    uGlass: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+    uGlassCount: { value: 0 },
   });
   composite.toneMapped = false;
   const target = (w, h, samples = 0) =>
@@ -129,7 +153,11 @@ export function createPost(renderer, { alpha = false } = {}) {
       l.a.dispose();
       l.b.dispose();
     }
+    post.frostA?.dispose();
+    post.frostB?.dispose();
     post.main = target(w, h, 4);
+    post.frostA = target(Math.max(1, w >> 3), Math.max(1, h >> 3));
+    post.frostB = target(Math.max(1, w >> 3), Math.max(1, h >> 3));
     post.bright = target(Math.max(1, w >> 1), Math.max(1, h >> 1));
     post.levels = [];
     for (let i = 0; i < LEVELS; i += 1) {
@@ -146,6 +174,13 @@ export function createPost(renderer, { alpha = false } = {}) {
     renderer.setRenderTarget(out);
     renderer.render(scene, camera);
   }
+
+  /** Mark up to 8 screen rects (1280x720 coords, {x, y, w, h}) to show frosted under the instruments. */
+  post.glassCount = 0;
+  post.setGlass = (rects) => {
+    post.glassCount = Math.min(8, rects.length);
+    rects.slice(0, 8).forEach((r, i) => composite.uniforms.uGlass.value[i].set(r.x, r.y, r.w, r.h));
+  };
 
   /** Draw `world` from `eye` at `scale` x the letterbox `box` (CSS px), then grade it into the box. */
   post.render = (world, eye, box, scale) => {
@@ -166,7 +201,22 @@ export function createPost(renderer, { alpha = false } = {}) {
       pass(blur, level.b);
       src = level.b;
     }
+    // The frost: the whole view blurred twice at an eighth of its size.
+    if (post.glassCount > 0) {
+      let from = post.main;
+      for (let k = 0; k < 2; k += 1) {
+        blur.uniforms.tSrc.value = from.texture;
+        blur.uniforms.uStep.value.set(1 / from.width, 0);
+        pass(blur, post.frostA);
+        blur.uniforms.tSrc.value = post.frostA.texture;
+        blur.uniforms.uStep.value.set(0, 1 / post.frostA.height);
+        pass(blur, post.frostB);
+        from = post.frostB;
+      }
+    }
     const u = composite.uniforms;
+    u.tFrost.value = post.frostB.texture;
+    u.uGlassCount.value = post.glassCount;
     u.tScene.value = post.main.texture;
     post.levels.forEach((l, i) => (u[`tB${i}`].value = l.b.texture));
     renderer.setRenderTarget(null);

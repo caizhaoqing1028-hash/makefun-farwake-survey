@@ -54,7 +54,8 @@ How it looks, and where it comes from:
   rings, crevasses, dust, bogs), under a sky that suits the air with the system's star and a
   giant world hanging over the horizon; the rover, lander and every kind of site are modelled.
 - **A camera pipeline** (game/src/post-3d.js): multisampled HDR, a five-level bloom, a filmic
-  tone curve, a lens's colour fringe, film grain and a vignette; in flight, dust streaks past,
+  tone curve, a lens's colour fringe, film grain and a vignette, and frosted glass: under the
+  instrument plates the view is blurred, as seen through a pane; in flight, dust streaks past,
   the exhaust is a flickering shader plume, the scan is a holographic dial and the star flares.
 - **three.js r170** is vendored in game/vendor/ (MIT, licence beside it). Without WebGL2 the game
   falls back to its painted 2D look. Every sound is synthesised with WebAudio; there are no
