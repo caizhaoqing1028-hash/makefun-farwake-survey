@@ -9,6 +9,7 @@ import { discoveryInfo, discoveryValue } from './discoveries.js';
 import { isLandable, openSites } from './landing.js';
 import { COLORS, FONT, VIEW } from './config.js';
 import { onScreen, worldToScreen } from './camera.js';
+import { glassCard, tickBar } from './ui-kit.js';
 import { drawHazards, drawOrbits, drawSky, drawStar, drawStarlightFromEdge } from './draw-space.js';
 
 /** Screen areas the flight HUD's panels cover: a name tag that would sit under one is not drawn. */
@@ -181,11 +182,7 @@ function drawReadings(ctx, scanner, target, tp, rr, shipP, obstacles) {
   const spot = spots.reduce((best, p) => (cost(p) < cost(best) ? p : best), spots[0]);
   const x = Math.min(940 - w, Math.max(12, spot.x));
   const y = Math.min(VIEW.height - h - 64, Math.max(242, spot.y));
-  ctx.fillStyle = 'rgba(4, 16, 28, 0.96)';
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = COLORS.cyan;
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(x + 0.5, y + 0.5, w, h);
+  glassCard(ctx, x, y, w, h);
   ctx.textAlign = 'left';
   ctx.fillStyle = COLORS.cyan;
   ctx.font = `700 16px ${FONT.ui}`;
@@ -193,10 +190,7 @@ function drawReadings(ctx, scanner, target, tp, rr, shipP, obstacles) {
   ctx.textAlign = 'right';
   ctx.font = `700 18px ${FONT.mono}`;
   ctx.fillText(`${Math.floor(scanner.progress * 100)}%`, x + w - 12, y + 24);
-  ctx.fillStyle = 'rgba(79, 227, 255, 0.2)';
-  ctx.fillRect(x + 12, y + 33, w - 24, 5);
-  ctx.fillStyle = COLORS.cyan;
-  ctx.fillRect(x + 12, y + 33, (w - 24) * scanner.progress, 5);
+  tickBar(ctx, x + 12, y + 33, w - 24, scanner.progress);
   const shown = readingsShown(scanner);
   scanner.readings.forEach((reading, i) => {
     const ly = y + 62 + i * 23;

@@ -391,40 +391,62 @@ export function drawSystemChart(ctx, game) {
   const { x, y, w, h } = CHART_BOX;
   const { system, ship } = game;
   panel(ctx, x, y, w, h, 'CHART', '03');
+  // Scaled to the outermost orbit, so the system fills the plate.
   const cx = x + w / 2;
-  const cy = y + h / 2 + 20;
-  const scale = (w / 2 - 26) / system.edge;
-  ctx.strokeStyle = 'rgba(150, 180, 210, 0.18)';
+  const cy = y + 40 + (h - 40) / 2;
+  const R = Math.min(w / 2, (h - 40) / 2) - 10;
+  const outer = Math.max(1, ...system.bodies.filter((b) => b.kind !== 'moon').map((b) => b.orbitR));
+  const scale = R / (outer * 1.04);
+  ctx.save();
+  // Crosshair and range rings.
+  ctx.fillStyle = 'rgba(120, 190, 230, 0.12)';
+  ctx.fillRect(cx - R, cy, R * 2, 1);
+  ctx.fillRect(cx, cy - R, 1, R * 2);
   ctx.lineWidth = 1;
   for (const body of system.bodies) {
     if (body.kind === 'moon') continue;
+    ctx.strokeStyle = body.scanned ? 'rgba(79, 227, 255, 0.22)' : 'rgba(150, 180, 210, 0.16)';
     ctx.beginPath();
     ctx.arc(cx, cy, body.orbitR * scale, 0, Math.PI * 2);
     ctx.stroke();
   }
-  ctx.fillStyle = system.star.glow;
+  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, 14);
+  glow.addColorStop(0, system.star.glow);
+  glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(cx - 14, cy - 14, 28, 28);
+  ctx.fillStyle = '#fff8ea';
   ctx.beginPath();
-  ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
   ctx.fill();
   for (const body of system.bodies) {
     if (body.kind === 'moon') continue;
     const bx = cx + body.x * scale;
     const by = cy + body.y * scale;
-    ctx.fillStyle = body.kind === 'station' ? COLORS.amber : body.scanned ? COLORS.cyan : '#c8d4e0';
-    ctx.beginPath();
-    ctx.arc(bx, by, body.kind === 'planet' ? Math.max(2.5, body.radius * 0.05) : 2.5, 0, Math.PI * 2);
-    ctx.fill();
-    if (!body.scanned && body.kind !== 'station') {
-      ctx.strokeStyle = COLORS.amberDim;
-      ctx.beginPath();
-      ctx.arc(bx, by, 5, 0, Math.PI * 2);
-      ctx.stroke();
+    if (body.kind === 'station') {
+      ctx.fillStyle = COLORS.amber;
+      ctx.fillRect(bx - 2.5, by - 2.5, 5, 5);
+      continue;
     }
+    const tone = PLANET_TYPES[body.type]?.ramp?.[2] ?? '#c8d4e0';
+    ctx.fillStyle = body.kind === 'planet' ? tone : '#c8d4e0';
+    ctx.beginPath();
+    ctx.arc(bx, by, body.kind === 'planet' ? Math.max(2.5, Math.min(5, body.radius * 0.05)) : 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = body.scanned ? 'rgba(79, 227, 255, 0.8)' : COLORS.amberDim;
+    ctx.beginPath();
+    ctx.arc(bx, by, 6, 0, Math.PI * 2);
+    ctx.stroke();
   }
-  const px = cx + ship.x * scale;
-  const py = cy + ship.y * scale;
-  ctx.save();
-  ctx.translate(px, py);
+  // The ship, held to the chart's rim when it is out beyond the last orbit.
+  let px = ship.x * scale;
+  let py = ship.y * scale;
+  const d = Math.hypot(px, py);
+  if (d > R) {
+    px *= R / d;
+    py *= R / d;
+  }
+  ctx.translate(cx + px, cy + py);
   ctx.rotate(ship.angle);
   ctx.fillStyle = COLORS.green;
   ctx.beginPath();

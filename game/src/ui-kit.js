@@ -82,6 +82,69 @@ export function plate(ctx, x, y, w, h, title, index) {
   ctx.restore();
 }
 
+/** A readout card: deep glass with a hairline frame and registration corners in `color`. */
+export function glassCard(ctx, x, y, w, h, color = COLORS.cyan) {
+  ctx.save();
+  const fill = ctx.createLinearGradient(0, y, 0, y + h);
+  fill.addColorStop(0, 'rgba(10, 26, 42, 0.88)');
+  fill.addColorStop(1, 'rgba(4, 12, 22, 0.92)');
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(79, 227, 255, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx * 10, cy);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx, cy + dy * 10);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** A thin progress bar that brightens toward its head, graduated in tenths below. */
+export function tickBar(ctx, x, y, w, frac) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(79, 227, 255, 0.16)';
+  ctx.fillRect(x, y, w, 3);
+  const prog = ctx.createLinearGradient(x, 0, x + Math.max(1, w * frac), 0);
+  prog.addColorStop(0, 'rgba(79, 227, 255, 0.5)');
+  prog.addColorStop(1, COLORS.cyan);
+  ctx.fillStyle = prog;
+  ctx.fillRect(x, y, w * frac, 3);
+  ctx.fillStyle = 'rgba(79, 227, 255, 0.45)';
+  for (let k = 0; k <= 10; k += 1) ctx.fillRect(x + (w * k) / 10, y + 5, 1, k % 5 === 0 ? 4 : 2);
+  ctx.restore();
+}
+
+/** The choice between two columns: a hairline fading at both ends, ringed "OR" on it. */
+export function orDivider(ctx, x, y, h, cy = y + h / 2) {
+  ctx.save();
+  const rule = ctx.createLinearGradient(0, y, 0, y + h);
+  rule.addColorStop(0, 'rgba(160, 200, 230, 0)');
+  rule.addColorStop(0.5, 'rgba(160, 200, 230, 0.35)');
+  rule.addColorStop(1, 'rgba(160, 200, 230, 0)');
+  ctx.fillStyle = rule;
+  ctx.fillRect(x, y, 1, h);
+  ctx.fillStyle = 'rgba(8, 14, 26, 0.95)';
+  ctx.beginPath();
+  ctx.arc(x, cy, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(160, 200, 230, 0.4)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = COLORS.dim;
+  ctx.font = `800 10px ${FONT.ui}`;
+  ctx.textAlign = 'center';
+  ctx.fillText('OR', x, cy + 4);
+  ctx.restore();
+}
+
 /**
  * A graduated gauge: track, fill, a tick every tenth, and optional `mark` (a fraction where a
  * white line and a small flag show a threshold, such as the fuel the way home needs).
@@ -148,16 +211,7 @@ export function movesPlate(ctx, title, moves, x = 342, y = 110, w = 600) {
     ctx.fillStyle = '#a9c0d6';
     ctx.fillText(fitWidth(ctx, m.cost, col - 10), cx, y + 116);
   });
-  if (moves.length > 1) {
-    ctx.fillStyle = 'rgba(120, 190, 230, 0.25)';
-    ctx.fillRect(x + w / 2, y + 48, 1, 70);
-    ctx.fillStyle = '#04101a';
-    ctx.fillRect(x + w / 2 - 14, y + 74, 28, 18);
-    ctx.fillStyle = COLORS.dim;
-    ctx.font = `800 13px ${FONT.ui}`;
-    ctx.textAlign = 'center';
-    ctx.fillText('OR', x + w / 2, y + 88);
-  }
+  if (moves.length > 1) orDivider(ctx, x + w / 2, y + 46, 74, y + 84);
 }
 
 function fitWidth(ctx, text, width) {
