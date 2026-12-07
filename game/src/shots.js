@@ -211,6 +211,33 @@ function goDeep(game, hidden) {
   }
 }
 
+/**
+ * The cover in the pilot's 3D view: the deep-run pass, seen from just behind and beside the ship,
+ * the ship large in the foreground and the world it is scanning ahead.
+ */
+function stagePilot(game, camera) {
+  const staged = stageFlight(game, camera, true);
+  const { ship, system } = game;
+  const target = system.bodies[game.scanner.targetId] ?? system.bodies[game.scanner.lockId];
+  const dx = target.x - ship.x;
+  const dz = target.y - ship.y;
+  const dist = Math.hypot(dx, dz);
+  const fx = dx / dist;
+  const fz = dz / dist;
+  // Stand on the star's side of the ship, so the world ahead shows its lit face.
+  const sx = -target.x;
+  const sz = -target.y;
+  const sl = Math.hypot(sx, sz) || 1;
+  const px = -fz;
+  const pz = fx;
+  const side = px * sx + pz * sz > 0 ? 1 : -1;
+  const shotCamera = {
+    pos: [ship.x - fx * 120 + px * 95 * side + (sx / sl) * 40, 52, ship.y - fz * 120 + pz * 95 * side + (sz / sl) * 40],
+    target: [ship.x + fx * dist * 0.3, 6, ship.y + fz * dist * 0.3],
+  };
+  return { ...staged, pilot: true, shotCamera };
+}
+
 /** The cover deep in the cluster: the same pass, after the run has gone out to the hidden system. */
 function stageDeepFlight(game, camera) {
   return stageFlight(game, camera, true);
@@ -342,7 +369,7 @@ export function stageTitleScene(game, camera) {
   return { mode: 'title' };
 }
 
-const SCENES = { deep: stageDeepFlight, title: stageTitleScene, anomaly: stageAnomaly, surface: stageSurface, flight: stageFlight, starmap: stageStarmap, discovery: stageDiscovery, report: stageReport };
+const SCENES = { pilot: stagePilot, deep: stageDeepFlight, title: stageTitleScene, anomaly: stageAnomaly, surface: stageSurface, flight: stageFlight, starmap: stageStarmap, discovery: stageDiscovery, report: stageReport };
 
 /** Build the named scene for `seed`; returns the state main.js renders. */
 export function stageShot(name, seed) {

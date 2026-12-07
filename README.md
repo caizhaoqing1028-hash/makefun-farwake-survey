@@ -8,6 +8,8 @@ A space exploration game for the desktop browser. You fly the survey ship **Kest
 Wake Station into the Farwake Cluster, a cluster no one has charted, where something deep inside
 keeps repeating a signal. You have **40 days** and one tank.
 
+- **Two views of one flight**: the pilot's 3D view behind the ship (the default) and the tactical
+  map from above; V switches between them at any moment, the rules are the same in both.
 - **Fly** with real momentum: thrust, turn, brake, boost. Stars and worlds pull on the ship; the
   dotted line ahead shows where you will coast, and warns of an impact.
 - **Scan** worlds and sites by holding Space in scanner range: rings go out, four readings light
@@ -35,8 +37,22 @@ keeps repeating a signal. You have **40 days** and one tank.
 - **Data is only safe once uploaded** at a relay station. Lose the hull, run dry or hit day 40 and
   whatever is still in the ship's memory is lost. Decode the signal and upload it to win.
 
-Everything is drawn in code on a 2D canvas (planets from seeded 3D noise, the ship, the stations)
-and every sound is synthesised with WebAudio. No images, audio files, fonts or libraries.
+How it looks, and where it comes from:
+
+- **Worlds are painted per pixel on the GPU** (game/src/world-shaders.js): seeded 3D gradient
+  noise and fBm, Worley cells for craters and crystal facets, bump-mapped relief, sun glints on
+  seas, drifting cloud decks that shadow the ground, glowing lava channels, banded gas giants with
+  a storm, rings of thousands of ringlets that shadow their planet and fall into its shadow, a
+  boiling star and a warped-nebula sky. The same shaders render the worlds in the map view and on
+  the discovery card, so every view shows the same planet.
+- **The ship, Kestrel-9, was modelled in Blender by a script** (art/build_kestrel.py: lofted hull,
+  ring antennas, foil tanks, radiators, engine bell) and exported as a small binary mesh
+  (game/assets/kestrel.bin); in game its hull is plated, reflective and lit.
+- **A camera pipeline** (game/src/post-3d.js): multisampled HDR, a five-level bloom, a filmic
+  tone curve and a vignette.
+- **three.js r170** is vendored in game/vendor/ (MIT, licence beside it). Without WebGL2 the game
+  falls back to its painted 2D look. Every sound is synthesised with WebAudio; there are no
+  downloaded images, audio files or fonts.
 
 ## Controls
 
@@ -50,6 +66,7 @@ and every sound is synthesised with WebAudio. No images, audio files, fonts or l
 | Left click | Lock a scan target |
 | E | Dock (upload, refuel, repair) · harvest ice · hold to skim a gas giant · salvage |
 | L | Land on a scanned world (then W A S D drive, hold Space to drill, E at the lander lifts off, R winches a flat rover home) |
+| V | Pilot's 3D view / tactical map view |
 | M | Star map and jumps (the clock stops while you plan) |
 | Mouse wheel | Zoom |
 | P / Esc | Pause · N: sound on/off |
@@ -60,15 +77,19 @@ and every sound is synthesised with WebAudio. No images, audio files, fonts or l
 node serve.ts            # serves game/ on http://localhost:8080
 ```
 
-`?seed=N` fixes the cluster. `?shot=flight|surface|starmap|discovery|report` stages a screenshot scene by
+`?seed=N` fixes the cluster. `?shot=pilot|deep|flight|surface|starmap|discovery|report` stages a screenshot scene by
 playing a real expedition forward with the game's own rules; `node tools/take-shots.mjs` renders
 the four scenes in shots.json with headless Chrome into screenshots/.
 
 ## Layout
 
 ```
-game/index.html, styles.css     the page: one canvas
+game/index.html, styles.css     the page: the 3D canvas under the 2D one
 game/src/main.js                boot, loop, screens
+game/src/pilot-view-3d.js       the pilot's 3D view (three.js) and the planet portraits for 2D
+game/src/world-shaders.js       GLSL: worlds, rings, atmospheres, the star, the sky, point stars
+game/src/post-3d.js             HDR buffer, bloom, tone curve, letterbox
+game/src/hud-bar.js             the cockpit instruments over the 3D view
 game/src/game.js                the expedition object and its rules (flight step, E actions, jumps)
 game/src/cluster-gen.js         the cluster: systems by depth, lanes and their costs, the secrets
 game/src/system-gen.js          one system: star, worlds, moons, sites; orbits over time
@@ -94,6 +115,8 @@ game/src/sound.js               WebAudio synthesis
 game/src/input.js, camera.js,   keyboard and mouse, the camera, sparks,
   particles.js, rng.js, names.js  seeded randomness and noise, invented names
 game/src/shots.js               ?shot= screenshot scenes
+game/assets/kestrel.bin         the ship's mesh, written by art/build_kestrel.py in Blender
+game/vendor/                    three.js r170 (MIT)
 main.ts                         hands the entry in (copies game/ and screenshots/, writes dossier.json)
 ```
 

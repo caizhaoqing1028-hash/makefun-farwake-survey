@@ -209,8 +209,8 @@ function entryIcon(ctx, entry, x, y) {
 }
 
 /** The survey log: the latest finds, what each was worth and what it changed. */
-export function drawSurveyLog(ctx, game, highlightNewest = 0) {
-  const { x, y, w, h } = LOG_BOX;
+export function drawSurveyLog(ctx, game, highlightNewest = 0, box = LOG_BOX) {
+  const { x, y, w, h } = box;
   panel(ctx, x, y, w, h, 'SURVEY LOG', '04');
   const finds = game.log.entries.filter((e) => e.kind !== 'event').length;
   ctx.textAlign = 'right';
@@ -274,8 +274,8 @@ export function fitText(ctx, text, width) {
 }
 
 /** The whole cluster in miniature: where you are, where you have been, what is out there. */
-export function drawMiniStarmap(ctx, game, time) {
-  const { x, y, w, h } = MAP_BOX;
+export function drawMiniStarmap(ctx, game, time, box = MAP_BOX) {
+  const { x, y, w, h } = box;
   panel(ctx, x, y, w, h, 'CLUSTER MAP', '05');
   ctx.textAlign = 'right';
   ctx.font = `600 14px ${FONT.ui}`;

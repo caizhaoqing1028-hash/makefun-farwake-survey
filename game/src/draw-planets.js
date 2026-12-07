@@ -236,7 +236,29 @@ function drawRingShadow(ctx, body, x, y, r, lightAngle) {
  * Draw world `body` at screen (x, y) with screen radius r, lit from `lightAngle` (the direction
  * of its star). `glow` adds the scan highlight.
  */
+// Where the 3D view can, it hands in shader-rendered portraits of each world (see
+// createPortraits in pilot-view-3d.js); the painted discs below are the fallback.
+let portraits = null;
+export function usePlanetPortraits(source) {
+  portraits = source;
+}
+
 export function drawPlanet(ctx, body, x, y, r, lightAngle, glow = 0) {
+  const portrait = portraits ? portraits(body, r, lightAngle) : null;
+  if (portrait) {
+    if (glow > 0) {
+      const g = ctx.createRadialGradient(x, y, r, x, y, r * 1.6);
+      g.addColorStop(0, `rgba(79, 227, 255, ${0.35 * glow})`);
+      g.addColorStop(1, 'rgba(79, 227, 255, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const s = portrait.half * r;
+    ctx.drawImage(portrait.canvas, x - s, y - s, s * 2, s * 2);
+    return;
+  }
   const atmosphere = PLANET_TYPES[body.type]?.atmosphere;
   if (atmosphere) {
     const g = ctx.createRadialGradient(x, y, r * 0.92, x, y, r * 1.32);

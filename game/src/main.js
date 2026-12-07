@@ -2,6 +2,7 @@
 // the expedition report. Flight advances in fixed 1/60 s steps; everything is drawn at 1280x720
 // and scaled to fit the window. ?seed=N fixes the cluster; ?shot=NAME stages a screenshot scene
 // (see shots.js), paints it and sets window.__shotReady.
+import { createPortraits, createView3D, renderView3D } from './pilot-view-3d.js';
 import { createGame, beginJump, chooseUpgrade, dismissCard, getSystem, isStranded, jumpCheck, updateFlight, updateWarp, useContextAction, toast } from './game.js';
 import { LANDING, atLander, landOn, liftOff, updateSurface, winchRover } from './landing.js';
 import { nearestOpenSite } from './rover.js';
@@ -15,12 +16,15 @@ import { planTrajectory } from './flight-physics.js';
 import { findScanTarget, lockTarget } from './scanner.js';
 import { callTow, finalScore, rateExpedition } from './expedition.js';
 import { drawPauseScreen, drawReportScreen, drawTitleScreen, drawWarp } from './screens.js';
-import { createNebula, createStarfield, drawSky } from './draw-space.js';
+import { createNebula, createStarfield, drawSky, hslToRgb } from './draw-space.js';
+import { usePlanetPortraits } from './draw-planets.js';
 import { createCamera, screenToWorld, snapCamera, updateCamera, zoomCamera } from './camera.js';
 import { createInput } from './input.js';
 import { createSound } from './sound.js';
 import { loadBest, saveBest } from './save.js';
 import { stageShot, stageTitleScene } from './shots.js';
+import { drawCockpitHud } from './hud-bar.js';
+import { drawAnomaly, drawRelic, drawSignalSource, drawStation, drawWreck } from './draw-sites.js';
 import { createRng, hashSeed } from './rng.js';
 import { SHIP, STEP, VIEW } from './config.js';
 
@@ -46,10 +50,13 @@ function resize() {
   box = { w: VIEW.width * scale, h: VIEW.height * scale, x: (w - VIEW.width * scale) / 2, y: (h - VIEW.height * scale) / 2 };
 }
 
-function beginPaint() {
+function beginPaint(clear = false) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (clear) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  else {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
   const s = (box.w / VIEW.width) * dpr;
   ctx.setTransform(s, 0, 0, s, box.x * dpr, box.y * dpr);
   ctx.save();
@@ -58,7 +65,24 @@ function beginPaint() {
   ctx.clip();
 }
 
-const view = { starfield: null, nebula: null, nebulaFor: -1 };
+const view = { starfield: null, nebula: null, nebulaFor: -1, view3d: null };
+const canvas3d = document.getElementById('view3d');
+// WebGL2 draws the pilot's view and the shader-painted worlds in the 2D views; without it the
+// game keeps its painted 2D look.
+const hasWebGL2 = (() => {
+  try {
+    return !!document.createElement('canvas').getContext('webgl2');
+  } catch {
+    return false;
+  }
+})();
+if (hasWebGL2) usePlanetPortraits(createPortraits());
+
+/** The pilot's 3D view, made on first use (it starts WebGL and loads the ship's model). */
+function pilotView() {
+  if (!view.view3d) view.view3d = createView3D(canvas3d, { hslToRgb, sites: { station: drawStation, relic: drawRelic, anomaly: drawAnomaly, wreck: drawWreck, signal: drawSignalSource } });
+  return view.view3d;
+}
 
 function ensureNebula(game) {
   if (view.nebulaFor === game.system.id) return;
@@ -70,10 +94,22 @@ function ensureNebula(game) {
 /** Paint one frame of `state` ({ mode, game, camera, time, ... }). */
 function render(state) {
   const { mode, game, camera, time } = state;
-  beginPaint();
-  ensureNebula(game);
   const flying = mode === 'flight' || mode === 'card' || mode === 'paused';
   const plan = flying && !state.hidePlan ? planTrajectory(game.ship, game.system) : null;
+  if (state.pilot && flying && !game.surface) {
+    // The pilot's view: the 3D scene below, the cockpit instruments on the clear 2D canvas above.
+    canvas3d.classList.add('on');
+    const placed = renderView3D(pilotView(), game, time, box, plan, state.shotCamera ?? null);
+    beginPaint(true);
+    drawCockpitHud(ctx, game, time, placed, state.logGlow ?? 0);
+    if (mode === 'card' && game.card) drawDiscoveryCard(ctx, game.card, time, state.cardAge ?? 1, game.expedition.signalDecoded);
+    if (mode === 'paused') drawPauseScreen(ctx);
+    ctx.restore();
+    return;
+  }
+  canvas3d.classList.remove('on');
+  beginPaint();
+  ensureNebula(game);
   const onSurface = game.surface && (mode === 'surface' || mode === 'paused');
   if (onSurface) {
     drawSurfaceScene(ctx, game, time, nearestOpenSite(game.surface, game.rover));
@@ -103,8 +139,9 @@ function render(state) {
   ctx.restore();
 }
 
-function runShot(name) {
+async function runShot(name) {
   const state = stageShot(name, Number.isInteger(seedParam) ? seedParam : 7);
+  if (state.pilot) await pilotView().ready;
   let painted = 0;
   function paint() {
     render(state);
@@ -121,7 +158,7 @@ function runGame() {
   let seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 1e9);
   let game = createGame(seed);
   const camera = createCamera();
-  const state = { mode: 'title', game, camera, time: 0, best: loadBest(), selectedId: -1, hoverId: -1, cardAge: 0, logGlow: 0 };
+  const state = { mode: 'title', game, camera, time: 0, best: loadBest(), selectedId: -1, hoverId: -1, cardAge: 0, logGlow: 0, pilot: hasWebGL2 };
   let accumulator = 0;
   let last = performance.now();
   let lowFuelWarned = false;
@@ -194,7 +231,10 @@ function runGame() {
             game.tutorial.mapped = true;
             sound.play('click');
           } else if (code === 'KeyP' || code === 'Escape' || code === 'KeyH') pause();
-          else if (code === 'KeyL' && game.landing && game.landing.ready) {
+          else if (code === 'KeyV') {
+            state.pilot = !state.pilot;
+            toast(game, state.pilot ? 'PILOT VIEW · [V] FOR THE MAP' : 'MAP VIEW · [V] FOR THE PILOT VIEW');
+          } else if (code === 'KeyL' && game.landing && game.landing.ready) {
             landOn(game, game.landing.body);
             state.mode = 'surface';
             state.fade = 1;
