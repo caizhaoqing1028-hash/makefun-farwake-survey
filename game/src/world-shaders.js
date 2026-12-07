@@ -195,7 +195,9 @@ void main() {
 
   if (uType == 2) {
     // Gas giant: bands bent by turbulence, fine streaks along them, one great storm.
-    vec3 q = p + uSeed * 0.1;
+    // Zonal jets shear each latitude a different way round, drawing the turbulence into festoons.
+    float jet = sin(p.y * uBandFreq * 0.5 + 0.7) * 0.42;
+    vec3 q = vec3(p.x * cos(jet) - p.z * sin(jet), p.y, p.x * sin(jet) + p.z * cos(jet)) + uSeed * 0.1;
     float w = fbm(vec3(q.x * 1.6, q.y * 5.5, q.z * 1.6) + uSeed, 6);
     float eddy = fbm(vec3(q.x * 6.0, q.y * 14.0, q.z * 6.0) + uSeed.zxy + w, 5);
     float lat = p.y + w * 0.06 + eddy * 0.018;
@@ -209,6 +211,13 @@ void main() {
     float storm = exp(-dot(sd * vec3(5.5, 13.0, 5.5), sd * vec3(5.5, 13.0, 5.5)));
     float swirl = sin(atan(sd.y * 2.4, length(sd.xz)) * 3.0 + length(sd) * 60.0) * 0.5 + 0.5;
     albedo = mix(albedo, mix(uRamp[2], vec3(0.75, 0.28, 0.16), 0.55) * (0.8 + swirl * 0.35), storm * 0.85);
+    // Small white ovals strung along the belts, and darker, cooler poles.
+    vec3 oid; vec3 ooff;
+    float od = cells(vec3(q.x * 9.0, q.y * 24.0, q.z * 9.0) + uSeed.yzx, oid, ooff);
+    float oval = (1.0 - smoothstep(0.12, 0.3, od)) * step(0.82, hash3(oid * 1.9).x);
+    albedo = mix(albedo, mix(uRamp[3], vec3(1.0), 0.3), oval * 0.75);
+    float pole = smoothstep(0.62, 0.97, abs(p.y));
+    albedo = mix(albedo, albedo * vec3(0.62, 0.66, 0.78), pole);
     albedo *= 0.92 + 0.08 * gnoise(p * 90.0);
     specAmt = 0.04;
   } else if (uType == 4) {
@@ -320,6 +329,8 @@ void main() {
   float cloudDiff = max(ndlG, 0.0) * day;
   float lit = mix(diff, cloudDiff, cloud);
   vec3 col = surface * (lit * ringShade * uSunColor + vec3(0.022, 0.026, 0.04) * (1.0 - day * 0.6));
+  // Ringshine: on the night side a ringed world is faintly lit by sunlight off its own rings.
+  col += surface * uHasRing * (1.0 - day) * vec3(0.03, 0.026, 0.021) * (0.6 + 0.4 * abs(dot(Ng, uRingNormal)));
   col += spec * ringShade * uSunColor;
   col += emit * (1.0 - cloud * 0.8) * (0.55 + 0.45 * (1.0 - day));
 
@@ -399,6 +410,9 @@ void main() {
   float d = ringDensity(u);
   if (d < 0.01) discard;
   vec3 col = mix(uColA, uColB, 0.5 + 0.5 * gnoise(vec3(u * 30.0, uRingSeed, 9.0)));
+  // Some belts are dusty and brown, some icy and grey.
+  float tone = gnoise(vec3(u * 7.0, uRingSeed, 13.0));
+  col *= mix(vec3(1.0), tone > 0.0 ? vec3(0.78, 0.68, 0.56) : vec3(0.9, 0.95, 1.05), abs(tone) * 1.2);
   col *= 0.85 + 0.3 * gnoise(vec3(u * 220.0, uRingSeed, 3.0));
   vec3 V = normalize(cameraPosition - vWorld);
   vec3 L = normalize(uLight);
