@@ -7,14 +7,14 @@
 // primitives; a chase camera rides behind the rover. The rules are untouched: this is a camera.
 import * as THREE from '../vendor/three.module.min.js';
 import { NOISE_GLSL } from './world-shaders.js';
-import { aimWorld, glowTexture, worldMesh } from './pilot-view-3d.js';
+import { aimWorld, framePace, glowTexture, platedHull, worldMesh } from './pilot-view-3d.js';
 import { BOULDER, PALETTES, ROCK, SKY_TINT } from './draw-surface.js';
 import { SITE_KINDS } from './surface-gen.js';
 import { VIEW } from './config.js';
 import { createRng, hashSeed } from './rng.js';
 
 const RELIEF = 170;
-const STEP = 2;
+const STEP = 1;
 const TYPE_CODE = { rocky: 0, desert: 1, ice: 2, iceMoon: 2, lava: 3, crystal: 4, jungle: 5 };
 const HAZARD_CODE = { lava: 0, radiation: 1, crevasse: 2, storm: 3, swamp: 4 };
 const AIR = { rocky: 0.05, iceMoon: 0.05, ice: 0.35, desert: 0.8, lava: 0.7, crystal: 0.3, jungle: 1 };
@@ -50,6 +50,7 @@ uniform sampler2D uHeight;
 uniform vec2 uGrid;
 uniform float uSpacing;
 uniform float uRelief;
+uniform float uAir;
 varying vec3 vWorld;
 varying vec3 vN;
 varying float vH;
@@ -102,6 +103,18 @@ void main() {
   bumpN = normalize(bumpN + vec3(cx - c0, 0.0, cz - c0) * rockAmt * 2.2);
   // Hollows hold shade; grit sits in the low spots.
   albedo *= 0.8 + 0.2 * smoothstep(-0.45, 0.3, h0);
+  // Erosion: gullies run down every slope, a noise stretched along the fall line, cut darker into it.
+  vec2 fall = N.xz / max(length(N.xz), 1e-3);
+  vec2 across = vec2(-fall.y, fall.x);
+  float gu = dot(q, across);
+  float gv = dot(q, fall);
+  float g0 = ridged(vec3(gu / 9.0, gv / 55.0, 5.5), 3);
+  float g1 = ridged(vec3((gu + 1.2) / 9.0, gv / 55.0, 5.5), 3);
+  float gullyAmt = smoothstep(0.06, 0.3, slope);
+  bumpN = normalize(bumpN + vec3(across.x, 0.0, across.y) * (g1 - g0) * 2.6 * gullyAmt);
+  albedo *= 1.0 - gullyAmt * smoothstep(0.55, 0.2, g0) * 0.3;
+  // Broad patches of lighter and darker ground, so the distance never reads as one even sheet.
+  albedo *= 0.86 + 0.28 * smoothstep(-0.5, 0.5, fbm(vec3(q / 340.0, 8.8), 3));
   vec3 emit = vec3(0.0);
   float spec = 0.04;
   float specPow = 24.0;
@@ -191,11 +204,15 @@ void main() {
     // Frost and crystal glints: single grains catching the sun, only near the eye.
     vec3 g = hash3(floor(vWorld * 1.4));
     vec3 R = reflect(-L, normalize(N + (g - 0.5) * 1.1));
-    col += uSunColor * step(0.982, g.x) * pow(max(dot(R, V), 0.0), 24.0) * 5.0 * (1.0 - rockAmt) * shade * smoothstep(700.0, 150.0, dist);
+    col += uSunColor * step(0.982, g.x) * pow(max(dot(R, V), 0.0), 24.0) * 5.0 * (1.0 - rockAmt) * shade * smoothstep(700.0, 150.0, dist) * smoothstep(25.0, 70.0, dist);
   }
   col += emit;
   float fog = 1.0 - exp(-pow(dist * uFogDensity, 1.5));
   col = mix(col, uFog, fog);
+  // Valley mist: haze pooled in the low ground, lit by the sky, thicker with distance and air.
+  float mist = (1.0 - smoothstep(-10.0, uRelief * 0.42, vWorld.y)) * (1.0 - exp(-dist * 0.0022)) * (0.18 + 0.55 * uAir);
+  mist *= 0.75 + 0.25 * fbm(vec3(q / 160.0 + vec2(uTime * 0.6, 0.0), uTime * 0.02), 3);
+  col = mix(col, uSky * (0.22 + 0.45 * uAir) * (0.6 + 0.4 * max(L.y, 0.0)), clamp(mist, 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -213,6 +230,7 @@ uniform vec3 uSun;
 uniform vec3 uSunCol;
 uniform vec3 uSky;
 uniform float uAir;
+uniform float uTime;
 varying vec3 vDir;
 void main() {
   vec3 d = normalize(vDir);
@@ -224,6 +242,14 @@ void main() {
   c += uSunCol * (smoothstep(0.9993, 0.9996, s) * 30.0 + pow(s, 90.0) * (0.4 + uAir) + pow(s, 7.0) * 0.18 * uAir);
   vec3 h = hash3(floor(d * 520.0));
   c += vec3(0.85, 0.9, 1.0) * smoothstep(0.9965, 1.0, h.x) * (1.0 - uAir * 0.85) * smoothstep(0.0, 0.15, up) * 1.4;
+  // Weather aloft: a deck of streaked cloud on a plane overhead, lit on the side toward the sun.
+  if (up > 0.0) {
+    vec2 cp = d.xz / (up + 0.06) * 0.9 + vec2(uTime * 0.004, 0.0);
+    float cl = fbm(vec3(cp * vec2(1.0, 2.6), 3.1), 5);
+    cl = smoothstep(0.02, 0.5, cl + 0.12 * uAir) * smoothstep(0.0, 0.08, up) * smoothstep(0.75, 0.25, up);
+    vec3 lit = mix(uSky * 0.35, uSunCol * 0.5 + uSky * 0.3, pow(s, 3.0));
+    c = mix(c, lit * (0.35 + 0.65 * uAir), cl * (0.15 + 0.6 * uAir));
+  }
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -244,6 +270,90 @@ void main() {
   vUv = uv;
   gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
 }`;
+
+// Weather: a box of flakes, grains, ash or motes that rides with the camera, each particle carried by
+// the wind and wrapped round the box, so the air is always full without simulating any of it.
+const WEATHER_VERTEX = `
+uniform float uTime;
+uniform vec3 uCam;
+uniform vec3 uBox;
+uniform vec3 uWind;
+uniform float uSize;
+uniform float uFlutter;
+uniform float uPx;
+attribute vec4 seed;
+varying float vFade;
+varying float vSeed;
+void main() {
+  vec3 p = seed.xyz * uBox + uWind * uTime * (0.7 + 0.6 * seed.w);
+  p += vec3(sin(uTime * 1.3 + seed.w * 40.0), sin(uTime * 0.9 + seed.w * 17.0) * 0.4, cos(uTime * 1.1 + seed.w * 23.0)) * uFlutter;
+  p = mod(p - uCam + uBox * 0.5, uBox) - uBox * 0.5 + uCam;
+  vec4 mv = viewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float dist = max(-mv.z, 1.0);
+  gl_PointSize = clamp(uSize * (0.5 + seed.w) * uPx / dist, 0.0, 48.0);
+  vFade = smoothstep(uBox.x * 0.5, uBox.x * 0.22, length(p.xz - uCam.xz)) * smoothstep(3.0, 14.0, dist);
+  vSeed = seed.w;
+}`;
+
+const WEATHER_FRAGMENT = `
+uniform vec3 uColor;
+uniform vec3 uGlow;
+uniform float uSparkFrac;
+uniform float uOpacity;
+uniform float uTime;
+varying float vFade;
+varying float vSeed;
+void main() {
+  float a = smoothstep(0.5, 0.08, length(gl_PointCoord - 0.5));
+  float spark = step(1.0 - uSparkFrac, vSeed);
+  vec3 col = mix(uColor, uGlow * (0.55 + 0.45 * sin(uTime * 5.0 + vSeed * 90.0)), spark);
+  gl_FragColor = vec4(col, a * vFade * mix(uOpacity, 1.0, spark));
+}`;
+
+/** What the air carries on each kind of world: count, colour, size, wind, flutter, box, sparks. */
+const WEATHER = {
+  ice: { n: 5200, color: [1.05, 1.1, 1.2], size: 1.0, wind: [16, -10, 6], flutter: 3, box: [760, 300, 760], opacity: 0.85 },
+  iceMoon: { n: 1800, color: [1.0, 1.05, 1.15], size: 0.8, wind: [6, -4, 2], flutter: 1.5, box: [700, 260, 700], opacity: 0.7 },
+  desert: { n: 4200, color: [0.85, 0.62, 0.4], size: 0.6, wind: [70, 3, 22], flutter: 2, box: [640, 160, 640], opacity: 0.55 },
+  lava: { n: 3600, color: [0.2, 0.18, 0.17], size: 0.9, wind: [9, 6, 3], flutter: 2.5, box: [700, 280, 700], opacity: 0.8, glow: [4.2, 1.3, 0.25], sparks: 0.3 },
+  crystal: { n: 2200, color: [0.45, 1.5, 1.35], size: 0.55, wind: [3, 1.5, 2], flutter: 4, box: [640, 240, 640], opacity: 0.7, glow: [1.2, 3.4, 3.0], sparks: 0.5 },
+  jungle: { n: 2600, color: [0.6, 1.3, 0.5], size: 0.6, wind: [4, 1, 2], flutter: 3, box: [600, 220, 600], opacity: 0.6, glow: [1.4, 2.8, 0.8], sparks: 0.3 },
+  rocky: { n: 1200, color: [0.5, 0.46, 0.42], size: 0.5, wind: [10, 0.5, 4], flutter: 1, box: [600, 160, 600], opacity: 0.35 },
+};
+
+function weatherSystem(type, rng) {
+  const w = WEATHER[type] ?? WEATHER.rocky;
+  const seeds = new Float32Array(w.n * 4);
+  for (let i = 0; i < seeds.length; i += 1) seeds[i] = rng.next();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(w.n * 3), 3));
+  geo.setAttribute('seed', new THREE.BufferAttribute(seeds, 4));
+  const v3 = (a) => new THREE.Vector3(...a);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uCam: { value: new THREE.Vector3() },
+      uBox: { value: v3(w.box) },
+      uWind: { value: v3(w.wind) },
+      uSize: { value: w.size },
+      uFlutter: { value: w.flutter },
+      uPx: { value: 600 },
+      uColor: { value: v3(w.color) },
+      uGlow: { value: v3(w.glow ?? w.color) },
+      uSparkFrac: { value: w.sparks ?? 0 },
+      uOpacity: { value: w.opacity },
+    },
+    vertexShader: WEATHER_VERTEX,
+    fragmentShader: WEATHER_FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.renderOrder = 2;
+  return points;
+}
 
 const colorOf = (hex) => new THREE.Color(hex);
 const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
@@ -267,18 +377,123 @@ function cellTexture() {
   return t;
 }
 
-/** The six-wheeled rover, MULE-6: rocker-bogie wheels, a cab with windows, a deck of solar cells, mast camera, dish, light bar, side lockers, drill. Faces +X. */
+/**
+ * A box with rounded edges and corners, its normals exact: each vertex is pushed out of an inner box
+ * by `r`, along the direction it leaves that box. `q` segments turn each rounded edge.
+ */
+function roundedBox(w, h, d, r = 0.8, q = 3) {
+  const n = 2 * q + 1;
+  const geo = new THREE.BoxGeometry(2, 2, 2, n, n, n);
+  const half = [w / 2, h / 2, d / 2];
+  const rr = Math.min(r, ...half.map((x) => x * 0.95));
+  const axis = (t, hh) => {
+    const k = Math.round(((t + 1) / 2) * n);
+    const i = k <= q ? k : n - k;
+    const v = -hh + rr * (1 - Math.cos(((i / q) * Math.PI) / 2));
+    return k <= q ? v : -v;
+  };
+  const p = geo.attributes.position;
+  const nrm = geo.attributes.normal;
+  const v = new THREE.Vector3();
+  const inner = new THREE.Vector3();
+  const dir = new THREE.Vector3();
+  const clamp = (x, hh) => Math.max(-(hh - rr), Math.min(hh - rr, x));
+  for (let i = 0; i < p.count; i += 1) {
+    v.set(axis(p.getX(i), half[0]), axis(p.getY(i), half[1]), axis(p.getZ(i), half[2]));
+    inner.set(clamp(v.x, half[0]), clamp(v.y, half[1]), clamp(v.z, half[2]));
+    dir.subVectors(v, inner);
+    if (dir.lengthSq() > 1e-12) {
+      dir.normalize();
+      v.copy(inner).addScaledVector(dir, rr);
+      nrm.setXYZ(i, dir.x, dir.y, dir.z);
+    }
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  return geo;
+}
+
+/** The rover's side livery: its name, a hazard chevron band and a few service marks, on a transparent sheet. */
+function liveryTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 160;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 512, 160);
+  ctx.fillStyle = '#1b2230';
+  ctx.font = 'bold 64px "Barlow Condensed", "Arial Narrow", sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('MULE-6', 24, 62);
+  ctx.font = 'bold 22px "Barlow Condensed", "Arial Narrow", sans-serif';
+  ctx.fillStyle = '#5a6578';
+  ctx.fillText('FARWAKE SURVEY CORPS  ·  SURFACE UNIT 06', 26, 112);
+  // Chevrons at the rear end.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(330, 30, 160, 52);
+  ctx.clip();
+  ctx.fillStyle = '#f29a2e';
+  ctx.fillRect(330, 30, 160, 52);
+  ctx.fillStyle = '#1b2230';
+  for (let x = 300; x < 520; x += 26) {
+    ctx.beginPath();
+    ctx.moveTo(x, 82);
+    ctx.lineTo(x + 13, 82);
+    ctx.lineTo(x + 39, 30);
+    ctx.lineTo(x + 26, 30);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.fillStyle = '#c4362c';
+  ctx.fillRect(330, 98, 18, 18);
+  ctx.fillStyle = '#5a6578';
+  ctx.fillText('NO STEP', 356, 108);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** A tyre turned on a lathe: a rounded shoulder and a flat crown, axis along Y. */
+function tyreGeometry(r, width) {
+  const w = width / 2;
+  const pts = [
+    [r * 0.55, -w],
+    [r * 0.86, -w],
+    [r * 0.95, -w * 0.88],
+    [r, -w * 0.6],
+    [r, w * 0.6],
+    [r * 0.95, w * 0.88],
+    [r * 0.86, w],
+    [r * 0.55, w],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  return new THREE.LatheGeometry(pts, 36);
+}
+
+/** A parabolic dish, open face up the Y axis. */
+function dishGeometry(r, depth) {
+  const pts = [];
+  for (let i = 0; i <= 10; i += 1) {
+    const x = (i / 10) * r;
+    pts.push(new THREE.Vector2(Math.max(0.05, x), (x * x) / (r * r) * depth));
+  }
+  return new THREE.LatheGeometry(pts, 32);
+}
+
+/** The six-wheeled rover, MULE-6: rounded plated body and cab, rocker-bogie wheels, a deck of solar cells, mast camera, dish, RTG, arm and drill. Faces +X. */
 function roverModel() {
   const g = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: 0xe6ebf1, roughness: 0.38, metalness: 0.25 });
-  const grey = new THREE.MeshStandardMaterial({ color: 0x8e98a4, roughness: 0.5, metalness: 0.55 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.6, metalness: 0.4 });
-  const orange = new THREE.MeshStandardMaterial({ color: 0xff9a30, roughness: 0.45, metalness: 0.1 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x0a1a2a, emissive: new THREE.Color(0.08, 0.35, 0.5), roughness: 0.05, metalness: 0.9 });
-  const cells = new THREE.MeshStandardMaterial({ map: cellTexture(), roughness: 0.18, metalness: 0.75 });
-  const tire = new THREE.MeshStandardMaterial({ color: 0x17191c, roughness: 0.95 });
+  const white = platedHull(new THREE.MeshStandardMaterial({ color: 0xe9edf2, roughness: 0.34, metalness: 0.2 }), '0.2, 0.28, 0.2');
+  const grey = new THREE.MeshStandardMaterial({ color: 0x8e98a4, roughness: 0.42, metalness: 0.7 });
+  const dark = platedHull(new THREE.MeshStandardMaterial({ color: 0x2a3039, roughness: 0.55, metalness: 0.45 }), '0.4, 0.6, 0.4');
+  const black = new THREE.MeshStandardMaterial({ color: 0x121418, roughness: 0.7, metalness: 0.3 });
+  const orange = new THREE.MeshStandardMaterial({ color: 0xff9230, roughness: 0.4, metalness: 0.1 });
+  const foil = new THREE.MeshStandardMaterial({ color: 0xd8a446, roughness: 0.26, metalness: 0.9 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x06121e, emissive: new THREE.Color(0.05, 0.22, 0.32), roughness: 0.04, metalness: 0.95 });
+  const cells = new THREE.MeshStandardMaterial({ map: cellTexture(), roughness: 0.16, metalness: 0.8 });
+  const tire = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.92 });
   const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3.1, 2.7) });
   const red = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.3, 0.2) });
+  const amber = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.4, 0.2) });
   const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, parent = g) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
@@ -286,55 +501,121 @@ function roverModel() {
     parent.add(m);
     return m;
   };
-  // Chassis tub, body, stripe, cab with its windows.
-  add(new THREE.BoxGeometry(30, 4.5, 16), dark, 0, 9.5, 0);
-  add(new THREE.BoxGeometry(22, 8, 14.5), white, -2, 15.5, 0);
-  add(new THREE.BoxGeometry(22.4, 1.4, 14.9), orange, -2, 12.6, 0);
-  add(new THREE.BoxGeometry(9, 7.5, 13.5), white, 10.5, 15, 0, 0, 0, -0.22);
-  add(new THREE.BoxGeometry(0.6, 3.2, 11), glass, 15, 16.6, 0, 0, 0, -0.5);
-  for (const side of [-1, 1]) add(new THREE.BoxGeometry(5, 2.6, 0.4), glass, 10.5, 16.4, side * 6.8);
-  // Solar deck, a little proud of the body, with a rim.
-  add(new THREE.BoxGeometry(21, 0.6, 16.5), cells, -4, 20.2, 0);
-  add(new THREE.BoxGeometry(21.6, 0.9, 17), grey, -4, 19.7, 0);
-  // Side lockers and handrails.
-  for (const side of [-1, 1]) {
-    add(new THREE.BoxGeometry(7, 4, 1.2), grey, -8, 15, side * 7.8);
-    add(new THREE.BoxGeometry(5, 3, 1.2), grey, 1, 15, side * 7.8);
-    add(new THREE.CylinderGeometry(0.3, 0.3, 18, 6), grey, -3, 20.8, side * 8.4, 0, 0, Math.PI / 2);
+  const rod = (a, b, r, mat, segs = 8) => {
+    const from = new THREE.Vector3(...a);
+    const to = new THREE.Vector3(...b);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, from.distanceTo(to), segs), mat);
+    m.position.copy(from).add(to).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+    g.add(m);
+    return m;
+  };
+
+  // Chassis tub, the body with its stripe, the cab and its glazing, bumper and lamps.
+  add(roundedBox(30, 4.5, 16, 1.4), dark, 0, 9.5, 0);
+  add(roundedBox(22, 8, 14.5, 1.6), white, -2, 15.5, 0);
+  add(roundedBox(22.4, 1.3, 14.9, 0.55), orange, -2, 12.4, 0);
+  add(roundedBox(9.5, 7.5, 13.5, 2), white, 10.5, 15, 0, 0, 0, -0.22);
+  add(roundedBox(0.7, 3.6, 11.2, 0.3), glass, 15, 16.6, 0, 0, 0, -0.5);
+  for (const side of [-1, 1]) add(roundedBox(5.4, 2.8, 0.5, 0.2), glass, 10.4, 16.4, side * 6.76);
+  add(roundedBox(2.4, 3, 15, 0.9), black, 15.6, 9.6, 0);
+  for (const z of [-5.4, 5.4]) {
+    add(new THREE.CylinderGeometry(1.15, 1.15, 0.6, 16), grey, 16.9, 10.2, z, 0, 0, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.85, 0.85, 0.7, 16), lamp, 17, 10.2, z, 0, 0, Math.PI / 2);
   }
-  // Mast with its stereo camera head; high-gain dish on its own post; whip antenna.
-  add(new THREE.CylinderGeometry(0.7, 0.9, 11, 10), grey, 7, 25, 4);
-  add(new THREE.BoxGeometry(3, 3.2, 7), white, 7, 31.5, 4);
-  for (const dz of [-1.6, 1.6]) add(new THREE.CylinderGeometry(0.8, 0.8, 0.6, 12), glass, 8.6, 31.8, 4 + dz, 0, 0, Math.PI / 2);
-  add(new THREE.CylinderGeometry(0.4, 0.4, 6, 6), grey, -11, 23, -4);
-  add(new THREE.CylinderGeometry(5, 0.7, 2.2, 22), white, -11, 26.5, -4, 0.45, 0, 0.35);
-  add(new THREE.CylinderGeometry(0.15, 0.15, 14, 4), dark, -13, 27, 6);
-  add(new THREE.SphereGeometry(0.7, 8, 6), red, -13, 34, 6);
-  // Light bar over the cab and headlamps in the bumper.
-  add(new THREE.BoxGeometry(1.2, 1.2, 10), dark, 12, 19.6, 0);
-  for (const z of [-3.6, -1.2, 1.2, 3.6]) add(new THREE.BoxGeometry(0.5, 0.8, 1.6), lamp, 12.7, 19.6, z);
-  for (const z of [-5.5, 5.5]) add(new THREE.BoxGeometry(0.5, 1.8, 3), lamp, 15.3, 10.5, z);
-  // Rocker-bogie suspension and six wheels with treads and hubs.
+  for (const z of [-2.2, 2.2]) add(new THREE.CylinderGeometry(0.55, 0.55, 0.6, 12), glass, 16.9, 8.6, z, 0, 0, Math.PI / 2);
+  // Livery decals on both flanks.
+  const livery = new THREE.MeshStandardMaterial({ map: liveryTexture(), transparent: true, roughness: 0.4, metalness: 0.1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   for (const side of [-1, 1]) {
-    add(new THREE.BoxGeometry(16, 1.5, 1.4), grey, 5, 8, side * 9.6, 0, 0, 0.18);
-    add(new THREE.BoxGeometry(14, 1.5, 1.4), grey, -6, 8, side * 9.6, 0, 0, -0.2);
-    add(new THREE.CylinderGeometry(1.4, 1.4, 2, 10), dark, 0, 9.5, side * 9.6, Math.PI / 2);
+    const decal = add(new THREE.PlaneGeometry(16, 5), livery, -3, 16.4, side * 7.27, 0, side > 0 ? 0 : Math.PI, 0);
+    decal.renderOrder = 1;
+  }
+  // Solar deck in its frame, standing a little proud of the body.
+  add(roundedBox(21.6, 1, 17, 0.45), grey, -4, 19.8, 0);
+  add(new THREE.BoxGeometry(20.6, 0.4, 16), cells, -4, 20.45, 0);
+  // Side lockers with their handles; handrails along the deck.
+  for (const side of [-1, 1]) {
+    for (const [x, w] of [[-8, 7], [1, 5]]) {
+      add(roundedBox(w, 4, 1.2, 0.4), grey, x, 15.2, side * 7.75);
+      add(new THREE.BoxGeometry(w * 0.5, 0.35, 0.4), black, x, 16.6, side * 8.45);
+    }
+    rod([-13, 21, side * 8.4], [5, 21, side * 8.4], 0.28, grey, 6);
+    for (const x of [-12, -3, 4.5]) rod([x, 20, side * 8.4], [x, 21, side * 8.4], 0.24, grey, 6);
+  }
+  // Rear: vent grille and the finned RTG on its cradle, warm foil on its core.
+  for (let k = 0; k < 6; k += 1) add(new THREE.BoxGeometry(0.4, 0.5, 9), black, -13.1, 13.2 + k * 0.9, 0);
+  const rtg = new THREE.Group();
+  rtg.position.set(-16.5, 16, 0);
+  rtg.rotation.z = 0.55;
+  g.add(rtg);
+  add(new THREE.CylinderGeometry(1.8, 1.8, 9, 18), foil, 0, 0, 0, 0, 0, 0, rtg);
+  for (let k = 0; k < 8; k += 1) {
+    const a = (k * Math.PI) / 4;
+    add(new THREE.BoxGeometry(0.25, 8, 2.4), dark, Math.cos(a) * 2.6, 0, Math.sin(a) * 2.6, 0, -a, 0, rtg);
+  }
+  for (const y of [-4.6, 4.6]) add(new THREE.CylinderGeometry(2.2, 2.2, 0.6, 18), grey, 0, y, 0, 0, 0, 0, rtg);
+  rod([-13.6, 12.5, 0], [-15.4, 14.4, 0], 0.5, grey);
+  // Mast with its stereo camera head on a pan joint; cable run down to the body.
+  add(new THREE.CylinderGeometry(0.75, 0.95, 10, 12), grey, 7, 24.8, 4);
+  add(new THREE.CylinderGeometry(1.2, 1.2, 1.2, 14), dark, 7, 29.6, 4);
+  add(roundedBox(3.4, 3.2, 7.6, 0.9), white, 7.3, 31.6, 4);
+  for (const dz of [-2, 2]) {
+    add(new THREE.CylinderGeometry(1.05, 1.05, 0.8, 16), black, 9.1, 31.8, 4 + dz, 0, 0, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.7, 0.7, 0.9, 16), glass, 9.2, 31.8, 4 + dz, 0, 0, Math.PI / 2);
+  }
+  const cable = new THREE.CatmullRomCurve3([new THREE.Vector3(6.2, 29, 4.9), new THREE.Vector3(5.8, 24, 5.4), new THREE.Vector3(4.5, 20.6, 6.2)]);
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(cable, 12, 0.22, 6), black));
+  // High-gain dish on a gimbal; whip antenna with its tip light; amber beacon on the cab.
+  add(new THREE.CylinderGeometry(0.45, 0.45, 5, 8), grey, -11, 23, -4);
+  add(new THREE.SphereGeometry(0.9, 12, 8), dark, -11, 25.6, -4);
+  const dish = add(dishGeometry(5, 1.8), new THREE.MeshStandardMaterial({ color: 0xeef1f5, roughness: 0.3, metalness: 0.25, side: THREE.DoubleSide }), -11, 25.8, -4, 0.45, 0, 0.5);
+  add(new THREE.CylinderGeometry(0.08, 0.08, 3, 4), grey, 0, 1.6, 0, 0, 0, 0, dish);
+  add(new THREE.SphereGeometry(0.35, 8, 6), dark, 0, 3.1, 0, 0, 0, 0, dish);
+  add(new THREE.CylinderGeometry(0.12, 0.15, 14, 4), black, -13, 27, 6);
+  add(new THREE.SphereGeometry(0.7, 8, 6), red, -13, 34, 6);
+  add(new THREE.CylinderGeometry(0.7, 0.8, 0.9, 12), amber, 9.5, 19.3, -5);
+  // Light bar over the cab.
+  add(roundedBox(1.4, 1.3, 10.4, 0.5), black, 12, 19.6, 0);
+  for (const z of [-3.6, -1.2, 1.2, 3.6]) add(new THREE.BoxGeometry(0.5, 0.75, 1.7), lamp, 12.75, 19.6, z);
+  // Rocker-bogie suspension: tubes and pivots, a differential bar across the deck; six wheels with
+  // lathe-turned tyres, chevron treads, spoked rims and hubs, under half-shell fenders.
+  rod([0, 21.2, -9.6], [0, 21.2, 9.6], 0.45, grey);
+  for (const side of [-1, 1]) {
+    const z = side * 9.6;
+    rod([0, 9.5, z], [11, 5.6, z], 0.75, grey);
+    rod([0, 9.5, z], [-5.5, 7.6, z], 0.75, grey);
+    rod([-5.5, 7.6, z], [-11, 5.6, z], 0.7, grey);
+    rod([-5.5, 7.6, z], [0, 5.6, z], 0.7, grey);
+    rod([0, 9.5, z], [0, 21.2, z], 0.35, grey);
+    add(new THREE.CylinderGeometry(1.5, 1.5, 2.2, 14), dark, 0, 9.5, z, Math.PI / 2);
+    add(new THREE.CylinderGeometry(1.1, 1.1, 1.8, 12), dark, -5.5, 7.6, z, Math.PI / 2);
     for (const x of [-11, 0, 11]) {
       const wheel = new THREE.Group();
       wheel.position.set(x, 4.8, side * 11.2);
       g.add(wheel);
-      add(new THREE.CylinderGeometry(4.8, 4.8, 3.6, 24), tire, 0, 0, 0, Math.PI / 2, 0, 0, wheel);
-      for (let k = 0; k < 12; k += 1) {
-        const a = (k * Math.PI) / 6;
-        add(new THREE.BoxGeometry(1, 0.7, 3.8), tire, Math.cos(a) * 4.9, Math.sin(a) * 4.9, 0, 0, 0, a, wheel);
+      add(tyreGeometry(4.8, 3.8), tire, 0, 0, 0, Math.PI / 2, 0, 0, wheel);
+      for (let k = 0; k < 16; k += 1) {
+        const a = (k * Math.PI) / 8;
+        add(new THREE.BoxGeometry(0.9, 0.55, 1.9), tire, Math.cos(a) * 4.92, Math.sin(a) * 4.92, 0.9, 0.5, 0, a, wheel);
+        add(new THREE.BoxGeometry(0.9, 0.55, 1.9), tire, Math.cos(a + 0.2) * 4.92, Math.sin(a + 0.2) * 4.92, -0.9, -0.5, 0, a + 0.2, wheel);
       }
-      add(new THREE.CylinderGeometry(2.6, 2.6, 4, 14), grey, 0, 0, 0, Math.PI / 2, 0, 0, wheel);
-      add(new THREE.CylinderGeometry(1, 1, 4.4, 8), dark, 0, 0, 0, Math.PI / 2, 0, 0, wheel);
+      add(new THREE.CylinderGeometry(2.7, 2.7, 3, 24), grey, 0, 0, 0, Math.PI / 2, 0, 0, wheel);
+      for (let k = 0; k < 6; k += 1) {
+        const a = (k * Math.PI) / 3;
+        add(new THREE.BoxGeometry(2.2, 0.5, 0.5), dark, Math.cos(a) * 1.3, Math.sin(a) * 1.3, side * 1.75, 0, 0, a, wheel);
+      }
+      add(new THREE.CylinderGeometry(0.9, 1.1, 4.2, 12), dark, 0, 0, 0, Math.PI / 2, 0, 0, wheel);
+      add(new THREE.CylinderGeometry(5.6, 5.6, 4.2, 20, 1, true, Math.PI / 2 + 0.55, Math.PI - 1.1), new THREE.MeshStandardMaterial({ color: 0xd8dde4, roughness: 0.45, metalness: 0.3, side: THREE.DoubleSide }), x, 4.8, side * 11.2, Math.PI / 2);
     }
   }
-  // The drill on its arm under the nose.
-  add(new THREE.BoxGeometry(6, 1.2, 1.2), grey, 15, 7, 0, 0, 0, -0.5);
-  const drill = add(new THREE.CylinderGeometry(0.9, 0.2, 7, 8), dark, 17.5, 3.5, 0, 0, 0, 0.3);
+  // The arm, folded under the nose: shoulder, two links, turret, and the drill on its chuck.
+  add(new THREE.CylinderGeometry(1.2, 1.2, 2.4, 12), dark, 16, 7.2, -4, Math.PI / 2);
+  rod([16, 7.2, -4], [19.5, 5.2, -1.5], 0.65, grey);
+  add(new THREE.SphereGeometry(0.95, 12, 8), dark, 19.5, 5.2, -1.5);
+  rod([19.5, 5.2, -1.5], [17.8, 4.4, 1.5], 0.55, grey);
+  add(roundedBox(2.4, 2.2, 2.4, 0.5), white, 17.8, 4.4, 1.5);
+  const drill = add(new THREE.CylinderGeometry(0.75, 0.15, 5, 10), grey, 17.8, 1.4, 1.5);
+  for (let k = 0; k < 4; k += 1) add(new THREE.TorusGeometry(0.62 - k * 0.12, 0.12, 4, 12), dark, 17.8, 2.6 - k * 0.9, 1.5, Math.PI / 2);
   g.userData.drill = drill;
   return g;
 }
@@ -387,19 +668,33 @@ function siteModel(kind, rng) {
     g.add(m);
     return m;
   };
+  // A six-sided crystal: a prism with a pointed termination, standing from its base, leaning out.
+  const crystal = (r, h, mat, x, z, lean, turn) => {
+    const c = new THREE.Group();
+    const prism = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.08, h, 6), mat);
+    prism.position.y = h / 2;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(r, r * 1.9, 6), mat);
+    tip.position.y = h + r * 0.95;
+    c.add(prism, tip);
+    c.position.set(x, -1, z);
+    c.rotation.set(Math.cos(turn) * lean, turn, Math.sin(turn) * lean);
+    g.add(c);
+  };
   if (kind === 'vein' || kind === 'geode') {
-    add(new THREE.DodecahedronGeometry(10, 0), rock, 0, 3, 0, 0.3, 0.5, 0.1);
-    const n = kind === 'geode' ? 9 : 6;
+    add(new THREE.DodecahedronGeometry(10, 1), rock, 0, 2, 0, 0.3, 0.5, 0.1).scale.set(1, 0.6, 1);
+    const n = kind === 'geode' ? 11 : 7;
     for (let i = 0; i < n; i += 1) {
-      const a = rng.range(0, Math.PI * 2);
-      const h = rng.range(8, kind === 'geode' ? 24 : 16);
-      add(new THREE.ConeGeometry(rng.range(1.8, 3.4), h, 6), glowing(kind === 'geode' ? 1.3 : 0.9), Math.cos(a) * rng.range(2, 9), h / 2 + 2, Math.sin(a) * rng.range(2, 9), rng.range(-0.5, 0.5), 0, rng.range(-0.5, 0.5));
+      const a = (i / n) * Math.PI * 2 + rng.range(-0.3, 0.3);
+      const d = i === 0 ? 0 : rng.range(2.5, 8);
+      crystal(rng.range(1.2, 2.6), rng.range(5, kind === 'geode' ? 18 : 12), glowing(kind === 'geode' ? 1.3 : 0.9), Math.cos(a) * d, Math.sin(a) * d, i === 0 ? 0.05 : rng.range(0.25, 0.7), a);
     }
   } else if (kind === 'ice') {
-    const ice = new THREE.MeshStandardMaterial({ color: 0xbfeaff, emissive: new THREE.Color(0.1, 0.35, 0.5), roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.85, flatShading: true });
-    for (let i = 0; i < 6; i += 1) {
-      const a = rng.range(0, Math.PI * 2);
-      add(new THREE.OctahedronGeometry(rng.range(4, 9), 0), ice, Math.cos(a) * rng.range(0, 10), rng.range(2, 7), Math.sin(a) * rng.range(0, 10), rng.range(0, 3), rng.range(0, 3), rng.range(0, 3));
+    const ice = new THREE.MeshPhysicalMaterial({ color: 0xcdeeff, emissive: new THREE.Color(0.06, 0.24, 0.38), roughness: 0.06, metalness: 0, transmission: 0.35, thickness: 4, ior: 1.31, clearcoat: 1, flatShading: true, transparent: true, opacity: 0.92 });
+    add(new THREE.DodecahedronGeometry(7, 1), new THREE.MeshStandardMaterial({ color: 0x8fb4cc, roughness: 0.5, flatShading: true }), 0, 0, 0).scale.set(1.3, 0.35, 1.1);
+    for (let i = 0; i < 9; i += 1) {
+      const a = (i / 9) * Math.PI * 2 + rng.range(-0.3, 0.3);
+      const d = i === 0 ? 0 : rng.range(3, 10);
+      crystal(rng.range(1.4, 3), rng.range(5, i === 0 ? 20 : 13), ice, Math.cos(a) * d, Math.sin(a) * d, i === 0 ? 0.08 : rng.range(0.3, 0.8), a);
     }
   } else if (kind === 'ruin') {
     const stone = new THREE.MeshStandardMaterial({ color: 0x9b8a6e, roughness: 0.85, flatShading: true });
@@ -549,6 +844,7 @@ function buildSurface(view, game) {
         uGrid: { value: new THREE.Vector2(cols, rows) },
         uSpacing: { value: STEP * surface.cell },
         uRelief: { value: RELIEF },
+        uAir: { value: air },
       },
       vertexShader: TERRAIN_VERTEX,
       fragmentShader: TERRAIN_FRAGMENT,
@@ -559,7 +855,7 @@ function buildSurface(view, game) {
 
   const skyMesh = new THREE.Mesh(
     new THREE.SphereGeometry(40000, 48, 24),
-    new THREE.ShaderMaterial({ uniforms: { uSun: { value: sunDir }, uSunCol: { value: sunColor.clone().multiplyScalar(0.6) }, uSky: { value: sky }, uAir: { value: air } }, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false }),
+    new THREE.ShaderMaterial({ uniforms: { uSun: { value: sunDir }, uSunCol: { value: sunColor.clone().multiplyScalar(0.6) }, uSky: { value: sky }, uAir: { value: air }, uTime: { value: 0 } }, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false }),
   );
   skyMesh.frustumCulled = false;
   skyMesh.renderOrder = -2;
@@ -599,19 +895,32 @@ function buildSurface(view, game) {
   scene.add(sun, sun.target, new THREE.HemisphereLight(sky.clone().multiplyScalar(0.5 + air), 0x1a1612, 0.5));
 
   const rng = createRng(hashSeed(surface.seed, 'models'));
-  const boulderMat = new THREE.MeshStandardMaterial({ color: colorOf(BOULDER[type] ?? '#9a9088'), roughness: 0.92, flatShading: true });
+  // Boulders: lumpy rock from a few seeded waves over a sphere, the faces turned up to the sky in the
+  // world's light tone (frost, dust, ash) and the flanks in its bare rock.
+  const boulderMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, envMapIntensity: 0.5 });
+  const capTone = colorOf(BOULDER[type] ?? '#9a9088');
+  const flankTone = capTone.clone().lerp(colorOf(ROCK[type] ?? '#6a625a'), 0.92).multiplyScalar(0.8);
   for (const b of surface.boulders) {
-    const geoB = new THREE.IcosahedronGeometry(1, 1);
+    const geoB = new THREE.IcosahedronGeometry(1, 4);
     const p = geoB.attributes.position;
+    const waves = Array.from({ length: 4 }, (_, k) => ({ d: new THREE.Vector3(rng.next() - 0.5, rng.next() - 0.5, rng.next() - 0.5).normalize(), f: 2 + k * 2.3, a: 0.16 / (1 + k * 0.8), ph: rng.next() * 6.28 }));
+    const v = new THREE.Vector3();
+    const colors = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i += 1) {
-      const k = 0.75 + rng.next() * 0.45;
-      p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.75, p.getZ(i) * k);
+      v.fromBufferAttribute(p, i);
+      let k = 1;
+      for (const w of waves) k += w.a * Math.sin(v.dot(w.d) * w.f + w.ph);
+      const y = Math.max(-0.35, v.y * 0.72);
+      p.setXYZ(i, v.x * k, y * k, v.z * k);
+      const c = flankTone.clone().lerp(capTone, Math.max(0, Math.min(1, (v.y + 0.12 * Math.sin(v.x * 9 + v.z * 7) - 0.45) * 3)));
+      colors.set([c.r, c.g, c.b], i * 3);
     }
+    geoB.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geoB.computeVertexNormals();
     const m = new THREE.Mesh(geoB, boulderMat);
     m.scale.setScalar(b.r);
     m.rotation.y = b.rot;
-    m.position.set(b.x, heightAt(s3, b.x, b.y) + b.r * 0.35, b.y);
+    m.position.set(b.x, heightAt(s3, b.x, b.y) + b.r * 0.12, b.y);
     scene.add(m);
     const sh = blobShadow(b.r * 1.5);
     sh.position.set(b.x - sunDir.x * b.r * 0.6, heightAt(s3, b.x, b.y) + 0.6, b.y - sunDir.z * b.r * 0.6);
@@ -722,6 +1031,8 @@ function buildSurface(view, game) {
 
   s3.camera = new THREE.PerspectiveCamera(52, VIEW.width / VIEW.height, 1, 60000);
   s3.sunDir = sunDir;
+  s3.weather = weatherSystem(type, createRng(hashSeed(surface.seed, 'weather')));
+  scene.add(s3.weather);
   return s3;
 }
 
@@ -814,6 +1125,7 @@ export function renderSurface3D(view, game, time, box, still = false) {
   const { rover, surface } = game;
 
   s3.terrain.material.uniforms.uTime.value = time;
+  s3.sky.material.uniforms.uTime.value = time;
   const roverY = placeRover(s3, rover, time);
   placeTracks(s3, rover.tracks);
   s3.lander.userData.beacon.visible = Math.floor(time * 1.5) % 2 === 0;
@@ -852,10 +1164,11 @@ export function renderSurface3D(view, game, time, box, still = false) {
   }
 
   const cam = surfaceChase(s3, rover, roverY);
+  const { scale, ease } = framePace(view, time, still, dpr);
   if (!still && s3.chase) {
     for (let i = 0; i < 3; i += 1) {
-      s3.chase.pos[i] += (cam.pos[i] - s3.chase.pos[i]) * 0.1;
-      s3.chase.target[i] += (cam.target[i] - s3.chase.target[i]) * 0.18;
+      s3.chase.pos[i] += (cam.pos[i] - s3.chase.pos[i]) * ease(0.1);
+      s3.chase.target[i] += (cam.target[i] - s3.chase.target[i]) * ease(0.18);
     }
   } else s3.chase = { pos: cam.pos.slice(), target: cam.target.slice() };
   const camera = s3.camera;
@@ -869,8 +1182,12 @@ export function renderSurface3D(view, game, time, box, still = false) {
     s3.overhead.holder.position.copy(camera.position);
     aimWorld(s3.overhead.world, s3.sunDir, time);
   }
+  const wu = s3.weather.material.uniforms;
+  wu.uTime.value = time;
+  wu.uCam.value.copy(camera.position);
+  wu.uPx.value = (box.h * scale * 0.5) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   view.post.time.value = time;
-  view.post.render(s3.scene, camera, box, still ? 2 : Math.min(2, dpr));
+  view.post.render(s3.scene, camera, box, scale);
 
   const project = (x, y, z) => {
     tmp.set(x, y, z).project(camera);

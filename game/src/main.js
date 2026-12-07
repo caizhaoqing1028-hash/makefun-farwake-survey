@@ -411,6 +411,30 @@ function runGame() {
     if (game.expedition.outcome) endExpedition();
   }
 
+  // The simulation runs in fixed 1/60 s steps; the screen refreshes when it likes (60, 75, 120, 144 Hz,
+  // or with a late frame). Drawing the ship and rover where they were a fraction of a step ago, between
+  // their last two steps, keeps motion even on every display instead of jumping a whole step at a time.
+  let before = [];
+  const remember = () => {
+    const movers = state.mode === 'flight' ? [game.ship] : state.mode === 'surface' ? [game.rover] : [];
+    before = movers.map((obj) => ({ obj, x: obj.x, y: obj.y, angle: obj.angle }));
+  };
+  function blendBetweenSteps(alpha) {
+    const held = [];
+    for (const b of before) {
+      const o = b.obj;
+      if ((o !== game.ship && o !== game.rover) || Math.hypot(o.x - b.x, o.y - b.y) > 400) continue;
+      held.push({ o, x: o.x, y: o.y, angle: o.angle });
+      const turn = Math.atan2(Math.sin(o.angle - b.angle), Math.cos(o.angle - b.angle));
+      o.x = b.x + (o.x - b.x) * alpha;
+      o.y = b.y + (o.y - b.y) * alpha;
+      o.angle = b.angle + turn * alpha;
+    }
+    return () => {
+      for (const h of held) Object.assign(h.o, { x: h.x, y: h.y, angle: h.angle });
+    };
+  }
+
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, MAX_FRAME);
@@ -423,11 +447,15 @@ function runGame() {
     if (state.mode === 'flight' || state.mode === 'surface') {
       accumulator += dt;
       while (accumulator >= STEP && (state.mode === 'flight' || state.mode === 'surface')) {
+        remember();
         if (state.mode === 'flight') stepFlight();
         else stepSurface();
         accumulator -= STEP;
       }
-    } else accumulator = 0;
+    } else {
+      accumulator = 0;
+      before = [];
+    }
     state.fade = Math.max(0, (state.fade ?? 0) - dt * 1.6);
 
     if (state.mode === 'title') {
@@ -450,6 +478,7 @@ function runGame() {
       const hover = systemAt(game.cluster, input.mouse.x, input.mouse.y);
       state.hoverId = hover ? hover.id : -1;
     }
+    const restore = state.mode === 'flight' || state.mode === 'surface' ? blendBetweenSteps(accumulator / STEP) : () => {};
     if (state.mode !== 'title') updateCamera(camera, game.ship, dt, game.shake, fx);
 
     for (const name of game.sfx.splice(0, game.sfx.length)) sound.play(name);
@@ -462,6 +491,7 @@ function runGame() {
     });
     state.game = game;
     render(state);
+    restore();
   }
 
   if (params.has('debug')) window.__farwake = state;

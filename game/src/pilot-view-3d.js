@@ -116,14 +116,16 @@ function siteSprite(body) {
  * The hull's plating: a grid of panels in the model's own space, each panel a touch lighter or
  * darker and rougher or smoother, with fine dark seams between them (anti-aliased by fwidth).
  */
-function platedHull(material) {
+export function platedHull(material, scale = '2.4, 4.2, 4.2') {
+  // The panel scale is baked into the shader text, so each scale needs its own program.
+  material.customProgramCacheKey = () => `plated ${scale}`;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = `varying vec3 vShipPos;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vShipPos = position;');
     shader.fragmentShader = `varying vec3 vShipPos;\nfloat panelHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\n${shader.fragmentShader}`
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-  vec3 sp = vShipPos * vec3(2.4, 4.2, 4.2);
+  vec3 sp = vShipPos * vec3(${scale});
   vec3 g = abs(fract(sp - 0.5) - 0.5) / max(fwidth(sp), vec3(1e-4));
   float seam = 1.0 - clamp(min(g.x, min(g.y, g.z)) * 0.7, 0.0, 1.0);
   float panel = panelHash(floor(sp));
@@ -432,6 +434,32 @@ function placeFlare(view, system, camera) {
  * Returns where each body appears on the 1280x720 screen ({ id, x, y, r, visible }) for the
  * instruments to label.
  */
+/**
+ * The render scale for this frame, and the camera's easing for the time since the last one. The scale
+ * starts at the display's pixel ratio (at most 2) and steps down, a tenth at a time to half, while frames
+ * keep missing a 60 Hz beat, so a slower GPU holds a smooth 60 fps at a little less sharpness. It climbs
+ * back only when frames come with room to spare (a faster display), so it never pumps on a 60 Hz one.
+ */
+export function framePace(view, time, still, dpr) {
+  const now = performance.now();
+  const pace = (view.pace ??= { last: now, ema: 16.7, q: 1, since: now, start: now });
+  const gap = now - pace.last;
+  pace.last = now;
+  if (gap > 0 && gap < 120) pace.ema += (gap - pace.ema) * 0.08;
+  if (now - pace.start > 2500 && now - pace.since > 600) {
+    if (pace.ema > 19 && pace.q > 0.5) {
+      pace.q = Math.max(0.5, pace.q - 0.1);
+      pace.since = now;
+    } else if (pace.ema < 12 && pace.q < 1) {
+      pace.q = Math.min(1, pace.q + 0.1);
+      pace.since = now;
+    }
+  }
+  const dt = Math.min(0.1, Math.max(0, time - (view.paceTime ?? time)));
+  view.paceTime = time;
+  return { scale: still ? 2 : Math.min(2, dpr) * pace.q, ease: (k) => 1 - Math.pow(1 - k, dt * 60) };
+}
+
 export function renderView3D(view, game, time, box, plan, shot = null) {
   const { renderer, scene, camera } = view;
   const w = window.innerWidth;
@@ -442,7 +470,7 @@ export function renderView3D(view, game, time, box, plan, shot = null) {
   if (size.x !== w || size.y !== h) renderer.setSize(w, h, false);
   if (view.systemId !== game.system.id) buildSystem(view, game);
   const { system, ship } = game;
-  const scale = shot ? 2 : Math.min(2, dpr);
+  const { scale, ease } = framePace(view, time, !!shot, dpr);
 
   for (const body of system.bodies) {
     const obj = view.bodies.get(body.id);
@@ -517,8 +545,8 @@ export function renderView3D(view, game, time, box, plan, shot = null) {
   const cam = shot ?? chaseCamera(ship);
   if (!shot && view.chase) {
     for (let i = 0; i < 3; i += 1) {
-      view.chase.pos[i] += (cam.pos[i] - view.chase.pos[i]) * 0.12;
-      view.chase.target[i] += (cam.target[i] - view.chase.target[i]) * 0.2;
+      view.chase.pos[i] += (cam.pos[i] - view.chase.pos[i]) * ease(0.12);
+      view.chase.target[i] += (cam.target[i] - view.chase.target[i]) * ease(0.2);
     }
   } else view.chase = { pos: cam.pos.slice(), target: cam.target.slice() };
   camera.position.set(...view.chase.pos);
