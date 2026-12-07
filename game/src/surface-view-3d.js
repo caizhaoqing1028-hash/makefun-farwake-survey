@@ -46,9 +46,30 @@ uniform vec4 uHaz[6];
 uniform int uHazCount;
 uniform int uHazKind;
 uniform float uTime;
+uniform sampler2D uHeight;
+uniform vec2 uGrid;
+uniform float uSpacing;
+uniform float uRelief;
 varying vec3 vWorld;
 varying vec3 vN;
 varying float vH;
+
+float groundAt(vec2 xz) {
+  return texture2D(uHeight, (xz / uSpacing + 0.5) / uGrid).r * uRelief;
+}
+// Sun shadow: march toward the sun over the height field; a soft edge from the nearest miss.
+float sunShadow(vec3 p, vec3 L) {
+  float lit = 1.0;
+  float t = 4.0;
+  for (int i = 0; i < 28 + uLoopBias; i++) {
+    vec3 s = p + L * t;
+    float h = groundAt(s.xz);
+    lit = min(lit, 10.0 * (s.y - h) / t + 0.5);
+    if (lit < 0.0 || s.y > uRelief + 2.0) break;
+    t += 3.0 + t * 0.16;
+  }
+  return smoothstep(0.0, 1.0, lit);
+}
 
 vec3 pal(float t) {
   t = clamp(t, 0.0, 1.0) * 4.0;
@@ -69,7 +90,18 @@ void main() {
   vec3 bumpN = normalize(N + vec3(h0 - hx, 0.0, h0 - hz) * 1.6);
   float slope = 1.0 - N.y;
   vec3 albedo = pal(vH * 0.85 + detail * 0.18);
-  albedo = mix(albedo, uRock, smoothstep(0.12, 0.42, slope));
+  // Bedrock breaks through: on the steep faces, and as ridged crags across the mid slopes, banded in strata
+  // and carrying a coarser relief of its own.
+  float crag = ridged(vec3(q / 52.0, 7.7), 4);
+  float rockAmt = clamp(smoothstep(0.12, 0.42, slope) + smoothstep(0.6, 0.78, crag) * smoothstep(0.03, 0.18, slope), 0.0, 1.0);
+  float strata = 0.74 + 0.26 * sin(vWorld.y * 0.45 + detail * 5.0);
+  albedo = mix(albedo, uRock * strata * (0.9 + 0.35 * h0), rockAmt);
+  float c0 = ridged(vec3(q / 16.0, 2.9), 3);
+  float cx = ridged(vec3((q + vec2(1.5, 0.0)) / 16.0, 2.9), 3);
+  float cz = ridged(vec3((q + vec2(0.0, 1.5)) / 16.0, 2.9), 3);
+  bumpN = normalize(bumpN + vec3(cx - c0, 0.0, cz - c0) * rockAmt * 2.2);
+  // Hollows hold shade; grit sits in the low spots.
+  albedo *= 0.8 + 0.2 * smoothstep(-0.45, 0.3, h0);
   vec3 emit = vec3(0.0);
   float spec = 0.04;
   float specPow = 24.0;
@@ -149,12 +181,19 @@ void main() {
 
   vec3 L = normalize(uSun);
   vec3 V = normalize(cameraPosition - vWorld);
-  float diff = max(dot(bumpN, L), 0.0);
+  float shade = sunShadow(vWorld + N * 1.5, L);
+  float diff = max(dot(bumpN, L), 0.0) * shade;
   float hemi = 0.5 + 0.5 * bumpN.y;
   vec3 col = albedo * (diff * uSunColor + uSky * 0.22 * hemi + vec3(0.01));
-  col += pow(max(dot(bumpN, normalize(L + V)), 0.0), specPow) * spec * uSunColor;
-  col += emit;
+  col += pow(max(dot(bumpN, normalize(L + V)), 0.0), specPow) * spec * uSunColor * shade;
   float dist = length(cameraPosition - vWorld);
+  if (uType == 2 || uType == 4) {
+    // Frost and crystal glints: single grains catching the sun, only near the eye.
+    vec3 g = hash3(floor(vWorld * 1.4));
+    vec3 R = reflect(-L, normalize(N + (g - 0.5) * 1.1));
+    col += uSunColor * step(0.982, g.x) * pow(max(dot(R, V), 0.0), 24.0) * 5.0 * (1.0 - rockAmt) * shade * smoothstep(700.0, 150.0, dist);
+  }
+  col += emit;
   float fog = 1.0 - exp(-pow(dist * uFogDensity, 1.5));
   col = mix(col, uFog, fog);
   gl_FragColor = vec4(col, 1.0);
@@ -475,6 +514,13 @@ function buildSurface(view, game) {
   geo.setAttribute('height01', new THREE.BufferAttribute(h01, 1));
   geo.setIndex(index);
   geo.computeVertexNormals();
+  // The same heights as a texture, for the terrain shader's sun shadows.
+  const hbytes = new Uint8Array(cols * rows);
+  for (let k = 0; k < h01.length; k += 1) hbytes[k] = Math.round(h01[k] * 255);
+  const heightTex = new THREE.DataTexture(hbytes, cols, rows, THREE.RedFormat, THREE.UnsignedByteType);
+  heightTex.minFilter = THREE.LinearFilter;
+  heightTex.magFilter = THREE.LinearFilter;
+  heightTex.needsUpdate = true;
 
   const sky = colorOf(SKY_TINT[type] ?? '#8a7a6a');
   const air = AIR[type] ?? 0.2;
@@ -499,6 +545,10 @@ function buildSurface(view, game) {
         uHazCount: { value: hazards.length },
         uHazKind: { value: HAZARD_CODE[hazards[0]?.kind] ?? 2 },
         uTime: { value: 0 },
+        uHeight: { value: heightTex },
+        uGrid: { value: new THREE.Vector2(cols, rows) },
+        uSpacing: { value: STEP * surface.cell },
+        uRelief: { value: RELIEF },
       },
       vertexShader: TERRAIN_VERTEX,
       fragmentShader: TERRAIN_FRAGMENT,
@@ -567,6 +617,40 @@ function buildSurface(view, game) {
     sh.position.set(b.x - sunDir.x * b.r * 0.6, heightAt(s3, b.x, b.y) + 0.6, b.y - sunDir.z * b.r * 0.6);
     scene.add(sh);
   }
+
+  // Scree: a few thousand small stones strewn over the ground, one instanced mesh, denser on the slopes.
+  const stoneGeo = new THREE.IcosahedronGeometry(1, 0);
+  const sp = stoneGeo.attributes.position;
+  for (let i = 0; i < sp.count; i += 1) sp.setXYZ(i, sp.getX(i) * (0.8 + rng.next() * 0.5), sp.getY(i) * (0.5 + rng.next() * 0.3), sp.getZ(i) * (0.8 + rng.next() * 0.5));
+  stoneGeo.computeVertexNormals();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: colorOf(ROCK[type] ?? '#6a625a').multiplyScalar(0.7), roughness: 0.95, flatShading: true, envMapIntensity: 0.35 });
+  const STONES = 2600;
+  const stones = new THREE.InstancedMesh(stoneGeo, stoneMat, STONES);
+  const m4 = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  const eul = new THREE.Euler();
+  const scl = new THREE.Vector3();
+  const at = new THREE.Vector3();
+  const W = (cols - 1) * STEP * surface.cell;
+  const H = (rows - 1) * STEP * surface.cell;
+  let placed = 0;
+  for (let tries = 0; placed < STONES && tries < STONES * 4; tries += 1) {
+    const x = 10 + rng.next() * (W - 20);
+    const z = 10 + rng.next() * (H - 20);
+    const y = heightAt(s3, x, z);
+    const slope = Math.abs(heightAt(s3, x + 6, z) - y) + Math.abs(heightAt(s3, x, z + 6) - y);
+    if (rng.next() > 0.35 + slope * 0.12) continue;
+    // Keep the pads clear: none on the lander's or a site's ground.
+    if ([surface.lander, ...surface.sites].some((o) => Math.hypot(o.x - x, o.y - z) < 34)) continue;
+    const r = 0.6 + Math.pow(rng.next(), 3) * 3.4;
+    eul.set(rng.next() * 0.6, rng.next() * 6.283, rng.next() * 0.6);
+    m4.compose(at.set(x, y - r * 0.1, z), quat.setFromEuler(eul), scl.set(r, r, r));
+    stones.setMatrixAt(placed, m4);
+    placed += 1;
+  }
+  stones.count = placed;
+  stones.instanceMatrix.needsUpdate = true;
+  scene.add(stones);
 
   for (const site of surface.sites) {
     const g = siteModel(site.kind, createRng(hashSeed(surface.seed, 'site', site.id)));
