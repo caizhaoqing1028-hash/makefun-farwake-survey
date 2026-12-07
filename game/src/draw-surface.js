@@ -323,8 +323,16 @@ export function drawSiteLabel(ctx, site, p, multiplier) {
   ctx.font = `700 15px ${FONT.ui}`;
   const label = info.label;
   const w = Math.max(ctx.measureText(label).width, rewardW) + 16;
-  ctx.fillStyle = 'rgba(3, 6, 12, 0.75)';
-  ctx.fillRect(p.x - w / 2, p.y + 24, w, 38);
+  // A rounded tag with a hairline in the site's colour and a short stem down toward the site.
+  ctx.fillStyle = 'rgba(5, 9, 18, 0.74)';
+  ctx.beginPath();
+  ctx.roundRect(p.x - w / 2, p.y + 24, w, 38, 6);
+  ctx.fill();
+  ctx.strokeStyle = site.sampled ? 'rgba(127, 151, 173, 0.35)' : `${info.color}88`;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = site.sampled ? 'rgba(127, 151, 173, 0.5)' : info.color;
+  ctx.fillRect(p.x - 0.5, p.y + 62, 1, 8);
   ctx.fillStyle = site.sampled ? COLORS.dim : COLORS.text;
   ctx.fillText(label, p.x, p.y + 40);
   ctx.font = `700 13px ${FONT.ui}`;

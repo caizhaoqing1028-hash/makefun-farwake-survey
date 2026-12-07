@@ -232,14 +232,16 @@ export function drawWeatherWarning(ctx, game, at, time) {
   ctx.shadowBlur = 0;
   ctx.fillStyle = '#16110a';
   ctx.textAlign = 'center';
-  ctx.font = `900 20px ${FONT.ui}`;
-  ctx.fillText('!', x, y + 6);
+  ctx.font = `900 23px ${FONT.ui}`;
+  ctx.fillText('!', x, y + 7);
   // What it is and when.
   const text = blowing ? `${weather.name} · ${Math.ceil(weather.left)} S` : `${weather.name} IN ${Math.ceil(weather.eta)} S`;
   ctx.font = `800 12px ${FONT.ui}`;
   const tw = ctx.measureText(text).width + 16;
   ctx.fillStyle = 'rgba(12, 14, 20, 0.72)';
-  ctx.fillRect(x - tw / 2, y + 16, tw, 18);
+  ctx.beginPath();
+  ctx.roundRect(x - tw / 2, y + 16, tw, 18, 9);
+  ctx.fill();
   ctx.fillStyle = blowing ? '#ff8a66' : COLORS.amber;
   ctx.fillText(text, x, y + 29);
   ctx.restore();

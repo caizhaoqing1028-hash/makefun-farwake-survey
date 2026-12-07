@@ -68,24 +68,76 @@ export function drawDiscoveryCard(ctx, card, time, age, decoded, keep = { x: 944
   ctx.translate(-(x + w / 2), -(y + h / 2));
   ctx.globalAlpha = ease;
 
-  ctx.fillStyle = 'rgba(6, 12, 24, 0.95)';
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = COLORS.amber;
+  // The card: deep glass with rounded corners, a soft drop shadow, a hairline frame and an amber
+  // accent along its head that fades toward the right.
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+  ctx.shadowBlur = 40;
+  ctx.shadowOffsetY = 12;
+  const body = ctx.createLinearGradient(0, y, 0, y + h);
+  body.addColorStop(0, 'rgba(14, 22, 38, 0.97)');
+  body.addColorStop(1, 'rgba(6, 10, 20, 0.97)');
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 10);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = 'rgba(255, 196, 120, 0.32)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  const accent = ctx.createLinearGradient(x, 0, x + w, 0);
+  accent.addColorStop(0, COLORS.amber);
+  accent.addColorStop(0.7, 'rgba(255, 179, 71, 0.35)');
+  accent.addColorStop(1, 'rgba(255, 179, 71, 0)');
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, 3, [10, 10, 0, 0]);
+  ctx.fill();
+  const head = ctx.createLinearGradient(0, y, 0, y + 40);
+  head.addColorStop(0, 'rgba(255, 179, 71, 0.14)');
+  head.addColorStop(1, 'rgba(255, 179, 71, 0)');
+  ctx.fillStyle = head;
+  ctx.fillRect(x + 1, y + 3, w - 2, 38);
+  // Registration corners, as on every plate.
+  ctx.strokeStyle = 'rgba(255, 196, 120, 0.9)';
   ctx.lineWidth = 2;
-  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  for (const [cx, cy, dx, dy] of [[x + 6, y + h - 6, 1, -1], [x + w - 6, y + h - 6, -1, -1]]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx * 14, cy);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx, cy + dy * 14);
+    ctx.stroke();
+  }
+  // Kicker: a pulsing dot and the event in spaced caps; the system on a chip to the right.
   ctx.fillStyle = COLORS.amber;
-  ctx.fillRect(x, y, w, 40);
-  ctx.fillStyle = '#1a1006';
-  ctx.font = `800 22px ${FONT.ui}`;
+  ctx.globalAlpha = ease * (0.55 + 0.45 * Math.sin(time * 5));
+  ctx.beginPath();
+  ctx.arc(x + 22, y + 23, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = ease;
+  ctx.font = `800 15px ${FONT.ui}`;
   ctx.textAlign = 'left';
-  ctx.fillText(card.body.kind === 'signal' ? 'SIGNAL SOURCE FOUND' : 'NEW DISCOVERY · SCAN COMPLETE', x + 18, y + 28);
-  ctx.textAlign = 'right';
-  ctx.font = `700 18px ${FONT.mono}`;
-  ctx.fillText(card.systemName.toUpperCase(), x + w - 18, y + 28);
+  ctx.letterSpacing = '2.5px';
+  ctx.fillText(card.body.kind === 'signal' ? 'SIGNAL SOURCE FOUND' : 'NEW DISCOVERY · SCAN COMPLETE', x + 36, y + 28);
+  ctx.letterSpacing = '0px';
+  ctx.font = `700 13px ${FONT.mono}`;
+  const sys = card.systemName.toUpperCase();
+  const sw = ctx.measureText(sys).width + 20;
+  ctx.fillStyle = 'rgba(255, 179, 71, 0.12)';
+  ctx.beginPath();
+  ctx.roundRect(x + w - 18 - sw, y + 12, sw, 22, 11);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 179, 71, 0.5)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = COLORS.amber;
+  ctx.textAlign = 'center';
+  ctx.fillText(sys, x + w - 18 - sw / 2, y + 28);
+  ctx.fillStyle = 'rgba(255, 196, 120, 0.18)';
+  ctx.fillRect(x + 14, y + 42, w - 28, 1);
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(x + 2, y + 42, 284, h - 44);
+  ctx.roundRect(x + 2, y + 43, 284, h - 45, [0, 0, 0, 9]);
   ctx.clip();
   const bg = ctx.createRadialGradient(x + 145, y + 250, 10, x + 145, y + 250, 220);
   bg.addColorStop(0, 'rgba(40, 60, 100, 0.6)');
@@ -94,6 +146,13 @@ export function drawDiscoveryCard(ctx, card, time, age, decoded, keep = { x: 944
   ctx.fillRect(x, y + 40, 288, h - 40);
   drawSubject(ctx, card.body, x + 145, y + 250, time, decoded);
   ctx.restore();
+  // A hairline between the portrait and the text.
+  const divide = ctx.createLinearGradient(0, y + 60, 0, y + h - 30);
+  divide.addColorStop(0, 'rgba(120, 190, 230, 0)');
+  divide.addColorStop(0.5, 'rgba(120, 190, 230, 0.3)');
+  divide.addColorStop(1, 'rgba(120, 190, 230, 0)');
+  ctx.fillStyle = divide;
+  ctx.fillRect(x + 287, y + 60, 1, h - 90);
 
   const tx = x + 300;
   ctx.textAlign = 'left';
@@ -159,6 +218,11 @@ export function drawDiscoveryCard(ctx, card, time, age, decoded, keep = { x: 944
     card.readings.forEach((reading, i) => {
       const cx = tx + (i % 2) * 165;
       const cy = gy + Math.floor(i / 2) * 40;
+      // Each reading on a faint cell with a cyan tick at its left edge.
+      ctx.fillStyle = 'rgba(79, 227, 255, 0.05)';
+      ctx.fillRect(cx - 8, cy - 13, 156, 37);
+      ctx.fillStyle = 'rgba(79, 227, 255, 0.6)';
+      ctx.fillRect(cx - 8, cy - 13, 2, 37);
       ctx.font = `600 12px ${FONT.ui}`;
       ctx.fillStyle = COLORS.dim;
       ctx.fillText(reading.name, cx, cy);

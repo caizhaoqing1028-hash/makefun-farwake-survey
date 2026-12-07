@@ -59,6 +59,14 @@ export function drawTopBar(ctx, game, time, title, subtitle) {
   ctx.fillText(`VEL ${Math.round(Math.hypot(ship.vx, ship.vy))} · PILOT VIEW [V]`, 14, 50);
   const route = routeToRelay(game);
   const mark = route && route.jumps > 0 ? route.fuel / ship.maxFuel : null;
+  for (const dx of [196, 718]) {
+    const g = ctx.createLinearGradient(0, 8, 0, 56);
+    g.addColorStop(0, 'rgba(160, 200, 230, 0)');
+    g.addColorStop(0.5, 'rgba(160, 200, 230, 0.3)');
+    g.addColorStop(1, 'rgba(160, 200, 230, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(dx, 8, 1, 48);
+  }
   gaugeBlock(ctx, 214, 'FUEL', `${Math.round(ship.fuel)}/${ship.maxFuel}`, ship.fuel / ship.maxFuel, COLORS.fuel, ship.fuel < SHIP.lowFuel && Math.sin(time * 8) > 0, mark);
   gaugeBlock(ctx, 388, 'HULL', `${Math.round((ship.hull / ship.maxHull) * 100)}%`, ship.hull / ship.maxHull, COLORS.hull, ship.hull < 30);
   gaugeBlock(ctx, 562, 'DAY', `${currentDay(expedition)}/${expedition.maxDays}`, expedition.day / expedition.maxDays, COLORS.day, expedition.maxDays - expedition.day < 5);
@@ -106,7 +114,7 @@ export function drawNextStrip(ctx, moves, label) {
   spacedText(ctx, label, x + 12, y + 15, 1.5);
   const col = (w - 24) / 2;
   moves.slice(0, 2).forEach((m, i) => {
-    const cx = x + 12 + i * col;
+    const cx = x + 12 + i * col + (i ? 18 : 0);
     ctx.fillStyle = i === 0 ? COLORS.amber : COLORS.cyan;
     ctx.beginPath();
     ctx.roundRect(cx, y + 22, 20, 20, 4);
@@ -118,7 +126,7 @@ export function drawNextStrip(ctx, moves, label) {
     ctx.textAlign = 'left';
     ctx.font = `700 14px ${FONT.ui}`;
     ctx.fillStyle = COLORS.text;
-    ctx.fillText(fitText(ctx, m.title, col - 36), cx + 28, y + 31);
+    ctx.fillText(fitText(ctx, m.title, col - 36 - (i ? 18 : 0)), cx + 28, y + 31);
     ctx.font = `800 17px ${FONT.ui}`;
     ctx.fillStyle = COLORS.amber;
     const gain = fitText(ctx, m.gain, col * 0.56);
@@ -126,12 +134,26 @@ export function drawNextStrip(ctx, moves, label) {
     const gw = ctx.measureText(gain).width;
     ctx.font = `600 12px ${FONT.ui}`;
     ctx.fillStyle = '#a9c0d6';
-    ctx.fillText(fitText(ctx, m.cost, col - 44 - gw), cx + 36 + gw, y + 50);
+    ctx.fillText(fitText(ctx, m.cost, col - 44 - gw - (i ? 18 : 0)), cx + 36 + gw, y + 50);
   });
+  const ox = x + 12 + col + 2;
+  const rule = ctx.createLinearGradient(0, y + 8, 0, y + h - 8);
+  rule.addColorStop(0, 'rgba(160, 200, 230, 0)');
+  rule.addColorStop(0.5, 'rgba(160, 200, 230, 0.35)');
+  rule.addColorStop(1, 'rgba(160, 200, 230, 0)');
+  ctx.fillStyle = rule;
+  ctx.fillRect(ox, y + 6, 1, h - 12);
+  ctx.fillStyle = 'rgba(8, 14, 26, 0.95)';
+  ctx.beginPath();
+  ctx.arc(ox, y + 36, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(160, 200, 230, 0.4)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
   ctx.fillStyle = COLORS.dim;
-  ctx.font = `800 12px ${FONT.ui}`;
+  ctx.font = `800 10px ${FONT.ui}`;
   ctx.textAlign = 'center';
-  ctx.fillText('OR', x + 12 + col - 6, y + 43);
+  ctx.fillText('OR', ox, y + 40);
 }
 
 /** A world's name tag where the 3D view shows it. */
@@ -187,13 +209,25 @@ function drawScanCard(ctx, game, box) {
   if (!box) return;
   const { scanner } = game;
   const { x, y, w, h, target, p } = box;
-  ctx.fillStyle = 'rgba(4, 16, 28, 0.9)';
+  const fill = ctx.createLinearGradient(0, y, 0, y + h);
+  fill.addColorStop(0, 'rgba(10, 26, 42, 0.86)');
+  fill.addColorStop(1, 'rgba(4, 12, 22, 0.9)');
+  ctx.fillStyle = fill;
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 6);
+  ctx.roundRect(x, y, w, h, 8);
   ctx.fill();
-  ctx.strokeStyle = COLORS.cyan;
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(79, 227, 255, 0.35)';
+  ctx.lineWidth = 1;
   ctx.stroke();
+  ctx.strokeStyle = COLORS.cyan;
+  ctx.lineWidth = 2;
+  for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx * 10, cy);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx, cy + dy * 10);
+    ctx.stroke();
+  }
   ctx.textAlign = 'left';
   ctx.fillStyle = COLORS.cyan;
   ctx.font = `800 14px ${FONT.ui}`;
@@ -201,10 +235,15 @@ function drawScanCard(ctx, game, box) {
   ctx.textAlign = 'right';
   ctx.font = `800 16px ${FONT.mono}`;
   ctx.fillText(`${Math.floor(scanner.progress * 100)}%`, x + w - 12, y + 22);
-  ctx.fillStyle = 'rgba(79, 227, 255, 0.2)';
-  ctx.fillRect(x + 12, y + 30, w - 24, 4);
-  ctx.fillStyle = COLORS.cyan;
-  ctx.fillRect(x + 12, y + 30, (w - 24) * scanner.progress, 4);
+  ctx.fillStyle = 'rgba(79, 227, 255, 0.16)';
+  ctx.fillRect(x + 12, y + 31, w - 24, 3);
+  const prog = ctx.createLinearGradient(x + 12, 0, x + 12 + (w - 24) * scanner.progress, 0);
+  prog.addColorStop(0, 'rgba(79, 227, 255, 0.5)');
+  prog.addColorStop(1, COLORS.cyan);
+  ctx.fillStyle = prog;
+  ctx.fillRect(x + 12, y + 31, (w - 24) * scanner.progress, 3);
+  ctx.fillStyle = 'rgba(79, 227, 255, 0.45)';
+  for (let k = 0; k <= 10; k += 1) ctx.fillRect(x + 12 + ((w - 24) * k) / 10, y + 36, 1, k % 5 === 0 ? 4 : 2);
   const shown = readingsShown(scanner);
   scanner.readings.forEach((r, i) => {
     const ly = y + 56 + i * 20;

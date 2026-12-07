@@ -428,14 +428,23 @@ export function drawToasts(ctx, game) {
   game.toasts.forEach((t, i) => {
     const alpha = Math.min(1, t.life * 2);
     ctx.globalAlpha = alpha;
-    ctx.font = `700 20px ${FONT.ui}`;
+    ctx.font = `700 17px ${FONT.ui}`;
     ctx.textAlign = 'center';
-    const y = 262 + i * 30;
-    const w = ctx.measureText(t.text).width + 26;
-    ctx.fillStyle = 'rgba(4, 10, 20, 0.78)';
-    ctx.fillRect(642 - w / 2, y - 21, w, 29);
-    ctx.fillStyle = TONES[t.tone] ?? COLORS.text;
-    ctx.fillText(t.text, 642, y);
+    const y = 262 + i * 34;
+    const w = ctx.measureText(t.text).width + 40;
+    const tone = TONES[t.tone] ?? COLORS.text;
+    ctx.fillStyle = 'rgba(6, 12, 24, 0.8)';
+    ctx.beginPath();
+    ctx.roundRect(642 - w / 2, y - 21, w, 30, 15);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(160, 200, 230, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = tone;
+    ctx.beginPath();
+    ctx.arc(642 - w / 2 + 15, y - 6, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillText(t.text, 642 + 8, y);
     ctx.globalAlpha = 1;
   });
 }
