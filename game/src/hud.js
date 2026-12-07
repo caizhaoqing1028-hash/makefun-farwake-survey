@@ -11,6 +11,7 @@ import { adviseNextMoves } from './advisor.js';
 import { COLORS, FONT, PLANET_TYPES, SHIP, SHIP_NAME, VIEW } from './config.js';
 import { latestEntries } from './survey-log.js';
 import { withAlpha } from './draw-space.js';
+import { drawPlanet } from './draw-planets.js';
 import { gauge, hintBar, movesPlate, plate, ruler, spacedText } from './ui-kit.js';
 
 const LOG_BOX = { x: 952, y: 14, w: 314, h: 432 };
@@ -170,6 +171,10 @@ export function drawSystemHeader(ctx, game) {
 }
 
 function entryIcon(ctx, entry, x, y) {
+  if (entry.look) {
+    drawPlanet(ctx, entry.look, x, y, entry.look.rings ? 7 : 10.5, -2.4);
+    return;
+  }
   if (entry.kind === 'planet' || entry.kind === 'moon') {
     const info = PLANET_TYPES[entry.type] ?? PLANET_TYPES.rocky;
     const g = ctx.createRadialGradient(x - 4, y - 4, 1, x, y, 11);

@@ -78,7 +78,13 @@ void main() {
   if (uAlpha > 0.5) {
     // A cut-out (a planet portrait): opaque where something solid was drawn, and as opaque as
     // its glow is bright elsewhere, with the colour already premultiplied.
-    gl_FragColor = vec4(c, clamp(max(scene.a, max(c.r, max(c.g, c.b))), 0.0, 1.0));
+    // Faint bloom left on empty background is cut, so small cut-outs carry no grey square.
+    float g = max(c.r, max(c.g, c.b));
+    float keep = scene.a > 0.01 ? 1.0 : smoothstep(0.04, 0.14, g);
+    // Glow fades out before the frame's edge, so it never ends in a hard square.
+    keep *= scene.a > 0.5 ? 1.0 : smoothstep(0.5, 0.36, length(vUv - 0.5));
+    c *= keep;
+    gl_FragColor = vec4(c, clamp(max(scene.a, g * keep), 0.0, 1.0));
   } else {
     float grain = dither(gl_FragCoord.xy + fract(uTime) * 97.0) * 0.022;
     gl_FragColor = vec4(c + grain + dither(gl_FragCoord.xy) / 255.0, 1.0);

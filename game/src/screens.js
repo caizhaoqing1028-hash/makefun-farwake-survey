@@ -8,6 +8,7 @@ import { bestFinds } from './survey-log.js';
 import { PLANET_TYPES } from './config.js';
 import { UPGRADES } from './ship.js';
 import { plate } from './ui-kit.js';
+import { drawPlanet } from './draw-planets.js';
 
 const CONTROLS = [
   ['W / ↑', 'Thrust'],
@@ -209,10 +210,13 @@ export function drawReportScreen(ctx, game, time, best) {
   finds.forEach((f, i) => {
     const fy = 240 + i * 50;
     const info = PLANET_TYPES[f.type];
-    ctx.fillStyle = info ? info.ramp[2] : f.kind === 'signal' ? COLORS.cyan : f.kind === 'anomaly' ? COLORS.violet : COLORS.amber;
-    ctx.beginPath();
-    ctx.arc(512, fy - 6, 10, 0, Math.PI * 2);
-    ctx.fill();
+    if (f.look) drawPlanet(ctx, f.look, 512, fy - 6, f.look.rings ? 8 : 12, -2.4);
+    else {
+      ctx.fillStyle = info ? info.ramp[2] : f.kind === 'signal' ? COLORS.cyan : f.kind === 'anomaly' ? COLORS.violet : COLORS.amber;
+      ctx.beginPath();
+      ctx.arc(512, fy - 6, 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.textAlign = 'left';
     ctx.fillStyle = COLORS.text;
     ctx.font = `700 17px ${FONT.ui}`;

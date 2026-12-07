@@ -2,7 +2,7 @@
 // the expedition report. Flight advances in fixed 1/60 s steps; everything is drawn at 1280x720
 // and scaled to fit the window. ?seed=N fixes the cluster; ?shot=NAME stages a screenshot scene
 // (see shots.js), paints it and sets window.__shotReady.
-import { createPortraits, createView3D, renderView3D, warmView3D } from './pilot-view-3d.js';
+import { createPortraits, createView3D, renderView3D, skySeed, warmView3D } from './pilot-view-3d.js';
 import { createGame, beginJump, chooseUpgrade, dismissCard, getSystem, isStranded, jumpCheck, updateFlight, updateWarp, useContextAction, toast } from './game.js';
 import { LANDING, atLander, landOn, liftOff, updateSurface, winchRover } from './landing.js';
 import { nearestOpenSite } from './rover.js';
@@ -93,7 +93,7 @@ function pilotView() {
 function ensureNebula(game) {
   if (view.nebulaFor === game.system.id) return;
   const info = game.cluster.systems[game.system.id];
-  view.nebula = createNebula(hashSeed(game.seed, 'nebula', info.id), info.hue);
+  view.nebula = portraits ? portraits.nebula(info.hue, skySeed(game, info.id), VIEW.width + 400, VIEW.height + 260) : createNebula(hashSeed(game.seed, 'nebula', info.id), info.hue);
   view.nebulaFor = game.system.id;
 }
 

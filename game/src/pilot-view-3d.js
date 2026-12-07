@@ -272,15 +272,23 @@ export function createView3D(canvas, painters) {
   return view;
 }
 
+/** One system's sky: its hue and the hue beside it, from its seed. */
+function systemSkyMaterial(hue, seed) {
+  const hsl = (h, s, l) => new THREE.Color().setHSL(h, s, l, THREE.SRGBColorSpace);
+  return skyMaterial(hsl(hue / 360, 0.65, 0.5), hsl(((hue + 55) % 360) / 360, 0.6, 0.4), createRng(seed));
+}
+
+/** The sky seed of a system, shared by the pilot's view and the map view's backdrop. */
+export const skySeed = (game, systemId) => hashSeed(game.seed, 'sky3d', systemId);
+
 /** Build the 3D system the ship is in: sky, star, worlds, moons and sites. */
 function buildSystem(view, game) {
   const { system } = game;
   view.world.clear();
   view.bodies.clear();
   const info = game.cluster.systems[system.id];
-  const seed = hashSeed(game.seed, 'sky3d', system.id);
-  const rgb = (h, s, l) => new THREE.Color().setRGB(...art.hslToRgb(h, s, l).map((v) => v / 255), THREE.SRGBColorSpace);
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(SKY_RADIUS, 64, 32), skyMaterial(rgb(info.hue / 360, 0.65, 0.5), rgb(((info.hue + 55) % 360) / 360, 0.6, 0.4), createRng(seed)));
+  const seed = skySeed(game, system.id);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(SKY_RADIUS, 64, 32), systemSkyMaterial(info.hue, seed));
   sky.frustumCulled = false;
   sky.renderOrder = -2;
   view.sky = sky;
@@ -641,6 +649,27 @@ export function createPortraits() {
     return shot;
   };
   portrait.ship = () => shipCanvas;
+  // The map view's backdrop: the same shader sky, one wide frame of it per system.
+  const skyPost = createPost(renderer);
+  skyPost.bloom.value = 0.35;
+  portrait.nebula = (hue, seed, w, h) => {
+    const skyScene = new THREE.Scene();
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1000, 64, 32), systemSkyMaterial(hue, seed));
+    skyScene.add(dome);
+    const eye = new THREE.PerspectiveCamera(78, w / h, 1, 5000);
+    // Along the galactic band, where the nebula is richest.
+    eye.lookAt(1, 0.08, 0.35);
+    eye.updateMatrixWorld();
+    renderer.setSize(w, h, false);
+    skyPost.render(skyScene, eye, { x: 0, y: 0, w, h }, 1);
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    out.getContext('2d').drawImage(canvas, 0, 0);
+    dome.geometry.dispose();
+    dome.material.dispose();
+    return out;
+  };
   portrait.shipReady = shipReady;
   return portrait;
 }

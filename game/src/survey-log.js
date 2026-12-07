@@ -18,6 +18,8 @@ export function logDiscovery(log, card, day) {
     note: card.rewards.length > 1 ? card.rewards[1].text : '',
     tone: card.rewards.length > 1 ? card.rewards[1].tone : 'data',
     uploaded: false,
+    // Enough of the world to draw it again in the log: its seed, kind, size and rings.
+    look: card.body.kind === 'planet' || card.body.kind === 'moon' ? { textureSeed: card.body.textureSeed, kind: card.body.kind, type: card.body.type, radius: card.body.radius, rings: card.body.rings } : null,
   });
 }
 
