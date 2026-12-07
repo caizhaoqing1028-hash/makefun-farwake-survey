@@ -188,15 +188,36 @@ function entryIcon(ctx, entry, x, y) {
     return;
   }
   if (entry.kind === 'site') {
+    // A cut gem: the hexagon lit from the upper left, with a table facet and a glint.
     const site = SITE_KINDS[entry.type];
-    ctx.fillStyle = site ? site.color : COLORS.amber;
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let i = 0; i < 6; i += 1) ctx.lineTo(x + Math.cos((i * Math.PI) / 3) * 10, y + Math.sin((i * Math.PI) / 3) * 10);
-    ctx.closePath();
+    const base = site ? site.color : COLORS.amber;
+    const hex = (r) => {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i += 1) ctx.lineTo(x + Math.cos((i * Math.PI) / 3) * r, y + Math.sin((i * Math.PI) / 3) * r);
+      ctx.closePath();
+    };
+    const g = ctx.createLinearGradient(x - 10, y - 10, x + 10, y + 10);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.25, base);
+    g.addColorStop(1, 'rgba(20, 12, 4, 0.9)');
+    hex(10.5);
+    ctx.fillStyle = g;
     ctx.fill();
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.lineWidth = 1.5;
     ctx.stroke();
+    hex(5.5);
+    ctx.fillStyle = base;
+    ctx.globalAlpha *= 0.85;
+    ctx.fill();
+    ctx.globalAlpha /= 0.85;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.arc(x - 3.5, y - 4.5, 1.4, 0, Math.PI * 2);
+    ctx.fill();
     return;
   }
   const color = { relic: COLORS.amber, anomaly: COLORS.violet, wreck: '#9aa6b2', signal: COLORS.cyan, event: TONES[entry.tone] ?? COLORS.dim }[entry.kind] ?? COLORS.dim;
@@ -307,8 +328,18 @@ export function drawMiniStarmap(ctx, game, time, box = MAP_BOX) {
     const route = game.expedition.route;
     let flown = false;
     for (let i = 1; i < route.length; i += 1) if ((route[i - 1] === lane.a && route[i] === lane.b) || (route[i - 1] === lane.b && route[i] === lane.a)) flown = true;
+    if (flown) {
+      // The route flown glows a little, under its line.
+      ctx.strokeStyle = 'rgba(255, 179, 71, 0.22)';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pa.x, pa.y);
+      ctx.lineTo(pb.x, pb.y);
+      ctx.stroke();
+    }
     ctx.strokeStyle = flown ? COLORS.amber : lane.kind === 'normal' ? 'rgba(150, 180, 210, 0.35)' : 'rgba(196, 139, 255, 0.8)';
-    ctx.lineWidth = flown ? 3 : 1.5;
+    ctx.lineWidth = flown ? 2.5 : 1.5;
     if (lane.kind !== 'normal' && !flown) ctx.setLineDash([5, 4]);
     ctx.beginPath();
     ctx.moveTo(pa.x, pa.y);
@@ -328,11 +359,17 @@ export function drawMiniStarmap(ctx, game, time, box = MAP_BOX) {
       ctx.fillText('?', p.x, p.y + 5);
       continue;
     }
-    ctx.fillStyle = s.isSignal ? COLORS.cyan : s.revealed && !s.visited ? COLORS.violet : s.visited ? COLORS.text : COLORS.dim;
+    const dot = s.isSignal ? COLORS.cyan : s.revealed && !s.visited ? COLORS.violet : s.visited ? COLORS.text : COLORS.dim;
+    ctx.fillStyle = dot;
     ctx.beginPath();
     ctx.arc(p.x, p.y, s.isSignal ? 5 : 4, 0, Math.PI * 2);
     ctx.fill();
     if (current) {
+      const halo = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, 18);
+      halo.addColorStop(0, 'rgba(79, 227, 255, 0.45)');
+      halo.addColorStop(1, 'rgba(79, 227, 255, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(p.x - 18, p.y - 18, 36, 36);
       ctx.strokeStyle = COLORS.cyan;
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -340,6 +377,7 @@ export function drawMiniStarmap(ctx, game, time, box = MAP_BOX) {
       ctx.stroke();
     }
     if (current || s.isSignal || (s.revealed && !s.visited)) {
+      ctx.fillStyle = dot;
       ctx.font = `600 12px ${FONT.ui}`;
       ctx.textAlign = 'center';
       ctx.fillText(s.isSignal && !s.visited ? 'SIGNAL' : s.name.toUpperCase(), p.x, p.y - 11);
