@@ -41,14 +41,20 @@ function drawSubject(ctx, body, x, y, time, decoded) {
   else if (body.kind === 'signal') drawSignalSource(ctx, x, y, r, time, decoded);
 }
 
-/** Draw `card` (from applyDiscovery); `age` is seconds since it opened. */
-export function drawDiscoveryCard(ctx, card, time, age, decoded) {
+/**
+ * Draw `card` (from applyDiscovery); `age` is seconds since it opened. Everything is dimmed but
+ * the `keep` box (the survey log, where the find has just been written).
+ */
+export function drawDiscoveryCard(ctx, card, time, age, decoded, keep = { x: 944, y: 0, w: 336, h: 720 }) {
   const open = Math.min(1, age / 0.28);
   const ease = 1 - Math.pow(1 - open, 3);
   const { x, y, w, h } = CARD;
   ctx.save();
   ctx.fillStyle = `rgba(0, 0, 0, ${0.45 * ease})`;
-  ctx.fillRect(0, 0, 944, 720);
+  ctx.beginPath();
+  ctx.rect(0, 0, 1280, 720);
+  ctx.rect(keep.x, keep.y, keep.w, keep.h);
+  ctx.fill('evenodd');
   ctx.translate(x + w / 2, y + h / 2);
   ctx.scale(0.85 + 0.15 * ease, 0.85 + 0.15 * ease);
   ctx.translate(-(x + w / 2), -(y + h / 2));

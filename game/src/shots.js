@@ -184,7 +184,7 @@ function stageFlight(game, camera, deep = false) {
   camera.x = subject.x - (735 - FOCUS.x) / camera.zoom;
   camera.y = subject.y - (430 - FOCUS.y) / camera.zoom;
   game.toasts = [];
-  return { mode: 'flight', logGlow: 0 };
+  return { mode: 'flight', logGlow: 0, pilot: false };
 }
 
 /**
@@ -264,7 +264,7 @@ function pickCoverSubject(system) {
 function stageStarmap(game, camera) {
   const { hidden } = openingRun(game);
   snapCamera(camera, game.ship);
-  return { mode: 'starmap', selectedId: hidden.id, hoverId: -1 };
+  return { mode: 'starmap', selectedId: hidden.id, hoverId: -1, pilot: false };
 }
 
 /** A discovery landing: the hidden system's richest world opens its card. */
@@ -345,7 +345,7 @@ function stageReport(game, camera) {
   const station = game.system.bodies.find((b) => b.kind === 'station');
   useSite(game, station);
   snapCamera(camera, game.ship);
-  return { mode: 'report', reportAge: 2 };
+  return { mode: 'report', reportAge: 2, pilot: false };
 }
 
 /**
@@ -366,7 +366,7 @@ export function stageTitleScene(game, camera) {
   camera.targetZoom = 4.6;
   camera.x = ocean.x - 96;
   camera.y = ocean.y + 4;
-  return { mode: 'title' };
+  return { mode: 'title', pilot: false };
 }
 
 const SCENES = { pilot: stagePilot, deep: stageDeepFlight, title: stageTitleScene, anomaly: stageAnomaly, surface: stageSurface, flight: stageFlight, starmap: stageStarmap, discovery: stageDiscovery, report: stageReport };

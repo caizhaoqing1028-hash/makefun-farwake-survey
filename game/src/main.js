@@ -8,8 +8,9 @@ import { LANDING, atLander, landOn, liftOff, updateSurface, winchRover } from '.
 import { nearestOpenSite } from './rover.js';
 import { drawStarmap, jumpButtonRect, systemAt } from './starmap.js';
 import { drawDiscoveryCard, choiceRect } from './discovery-card.js';
-import { drawSurfaceScene } from './draw-surface.js';
-import { drawSurfaceHud } from './surface-hud.js';
+import { drawSiteLabel, drawSurfaceScene } from './draw-surface.js';
+import { renderSurface3D } from './surface-view-3d.js';
+import { drawGroundHud, drawSurfaceHud } from './surface-hud.js';
 import { drawHud } from './hud.js';
 import { drawFlightScene } from './draw-flight.js';
 import { planTrajectory } from './flight-physics.js';
@@ -23,10 +24,10 @@ import { createInput } from './input.js';
 import { createSound } from './sound.js';
 import { loadBest, saveBest } from './save.js';
 import { stageShot, stageTitleScene } from './shots.js';
-import { drawCockpitHud } from './hud-bar.js';
+import { LOG_BOX, drawCockpitHud } from './hud-bar.js';
 import { drawAnomaly, drawRelic, drawSignalSource, drawStation, drawWreck } from './draw-sites.js';
 import { createRng, hashSeed } from './rng.js';
-import { SHIP, STEP, VIEW } from './config.js';
+import { COLORS, FONT, SHIP, STEP, VIEW } from './config.js';
 
 const MAX_FRAME = 0.25;
 const params = new URLSearchParams(window.location.search);
@@ -92,17 +93,49 @@ function ensureNebula(game) {
 }
 
 /** Paint one frame of `state` ({ mode, game, camera, time, ... }). */
+/** Names over the 3D ground: each site's plate, the lander, the drill's progress. */
+function drawGroundLabels(ctx, game, placed, time) {
+  for (const p of placed.sites) {
+    if (!p.visible || p.y < 150 || p.y > VIEW.height - 110) continue;
+    drawSiteLabel(ctx, p.site, { x: p.x, y: p.y - 70 }, game.system.multiplier);
+  }
+  const l = placed.lander;
+  if (l.visible && l.y > 150) {
+    ctx.textAlign = 'center';
+    ctx.font = `700 14px ${FONT.ui}`;
+    ctx.fillStyle = COLORS.amber;
+    ctx.fillText('LANDER · LIFT OFF HERE', l.x, l.y);
+  }
+  if (placed.drill && game.rover.sampleProgress > 0) {
+    ctx.textAlign = 'center';
+    ctx.font = `800 16px ${FONT.mono}`;
+    ctx.fillStyle = COLORS.cyan;
+    ctx.fillText(`DRILLING ${Math.floor(game.rover.sampleProgress * 100)}%`, placed.drill.x, placed.drill.y - 76 + Math.sin(time * 6) * 2);
+  }
+}
+
 function render(state) {
   const { mode, game, camera, time } = state;
   const flying = mode === 'flight' || mode === 'card' || mode === 'paused';
   const plan = flying && !state.hidePlan ? planTrajectory(game.ship, game.system) : null;
+  if (state.pilot && game.surface && (mode === 'surface' || mode === 'paused')) {
+    // On the ground in 3D: the rover's chase camera, labels and the surface instruments above.
+    canvas3d.classList.add('on');
+    const placed = renderSurface3D(pilotView(), game, time, box, !!state.still);
+    beginPaint(true);
+    drawGroundLabels(ctx, game, placed, time);
+    drawGroundHud(ctx, game, time, state.logGlow ?? 0);
+    if (mode === 'paused') drawPauseScreen(ctx);
+    ctx.restore();
+    return;
+  }
   if (state.pilot && flying && !game.surface) {
     // The pilot's view: the 3D scene below, the cockpit instruments on the clear 2D canvas above.
     canvas3d.classList.add('on');
     const placed = renderView3D(pilotView(), game, time, box, plan, state.shotCamera ?? null);
     beginPaint(true);
     drawCockpitHud(ctx, game, time, placed, state.logGlow ?? 0);
-    if (mode === 'card' && game.card) drawDiscoveryCard(ctx, game.card, time, state.cardAge ?? 1, game.expedition.signalDecoded);
+    if (mode === 'card' && game.card) drawDiscoveryCard(ctx, game.card, time, state.cardAge ?? 1, game.expedition.signalDecoded, LOG_BOX);
     if (mode === 'paused') drawPauseScreen(ctx);
     ctx.restore();
     return;
@@ -141,6 +174,8 @@ function render(state) {
 
 async function runShot(name) {
   const state = stageShot(name, Number.isInteger(seedParam) ? seedParam : 7);
+  state.pilot = (state.pilot ?? true) && hasWebGL2;
+  state.still = true;
   if (state.pilot) await pilotView().ready;
   let painted = 0;
   function paint() {

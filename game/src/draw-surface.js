@@ -7,7 +7,7 @@ import { COLORS, FONT, VIEW } from './config.js';
 import { createNoise3, hashSeed } from './rng.js';
 
 /** Ground colours from low to high, per world type. */
-const PALETTES = {
+export const PALETTES = {
   rocky: ['#2a2622', '#4f4740', '#7a7066', '#a89d90', '#d3c9bd'],
   desert: ['#5a3418', '#8f5a2c', '#c08447', '#e0ad6c', '#f6d9a3'],
   ice: ['#2c4c68', '#557f9f', '#86aecb', '#b8d6ea', '#e2f2fb'],
@@ -16,10 +16,10 @@ const PALETTES = {
   crystal: ['#0e2b2c', '#1b4f50', '#2f7f78', '#58c2b0', '#b8fff0'],
   jungle: ['#0d3a35', '#16502a', '#2d7a2e', '#5fa53c', '#a9cf6a'],
 };
-const BOULDER = { ice: '#d6ecf8', iceMoon: '#dcefff', lava: '#5a4038', crystal: '#7dffe6', jungle: '#8a9a6a', desert: '#c9a27a' };
+export const BOULDER = { ice: '#d6ecf8', iceMoon: '#dcefff', lava: '#5a4038', crystal: '#7dffe6', jungle: '#8a9a6a', desert: '#c9a27a' };
 /** Bare rock showing on steep slopes. */
-const ROCK = { rocky: '#5b544d', desert: '#7d5a3c', ice: '#5d7f99', iceMoon: '#6a8aa2', lava: '#241615', crystal: '#1d3b3e', jungle: '#3e4a2e' };
-const SKY_TINT = { rocky: '#8a7a6a', desert: '#ffb070', ice: '#bfe8ff', iceMoon: '#cfe6ff', lava: '#ff5a1e', crystal: '#6fffe0', jungle: '#9effc4' };
+export const ROCK = { rocky: '#5b544d', desert: '#7d5a3c', ice: '#5d7f99', iceMoon: '#6a8aa2', lava: '#241615', crystal: '#1d3b3e', jungle: '#3e4a2e' };
+export const SKY_TINT = { rocky: '#8a7a6a', desert: '#ffb070', ice: '#bfe8ff', iceMoon: '#cfe6ff', lava: '#ff5a1e', crystal: '#6fffe0', jungle: '#9effc4' };
 
 function hex(h) {
   const n = Number.parseInt(h.slice(1), 16);
@@ -313,7 +313,7 @@ function drawSiteMarker(ctx, site, p, time) {
 }
 
 /** A site's name and what drilling it pays, on a plate under its marker. */
-function drawSiteLabel(ctx, site, p, multiplier) {
+export function drawSiteLabel(ctx, site, p, multiplier) {
   const info = SITE_KINDS[site.kind];
   ctx.save();
   ctx.textAlign = 'center';

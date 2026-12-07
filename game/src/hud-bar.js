@@ -12,8 +12,8 @@ import { readingsShown } from './scanner.js';
 import { drawDamageVignette, drawMiniStarmap, drawSurveyLog, drawToasts, fitText } from './hud.js';
 import { gauge, hintBar, spacedText } from './ui-kit.js';
 
-const LOG_BOX = { x: 948, y: 446, w: 318, h: 260 };
-const MAP_BOX = { x: 14, y: 532, w: 270, h: 174 };
+export const LOG_BOX = { x: 948, y: 446, w: 318, h: 260 };
+export const MAP_BOX = { x: 14, y: 532, w: 270, h: 174 };
 
 function barBackground(ctx) {
   const g = ctx.createLinearGradient(0, 0, 0, 64);

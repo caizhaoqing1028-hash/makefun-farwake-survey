@@ -23,7 +23,7 @@ function canvasTexture(canvas) {
 }
 
 /** A soft round glow for sprites (star corona, engine bloom). */
-function glowTexture(color, falloff = 0.25) {
+export function glowTexture(color, falloff = 0.25) {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
@@ -67,7 +67,7 @@ function starPoints(seed) {
 }
 
 /** A world: its shader-painted sphere, an atmosphere halo, and rings if it has them. */
-function worldMesh(body) {
+export function worldMesh(body) {
   const group = new THREE.Group();
   const info = PLANET_TYPES[body.type] ?? PLANET_TYPES.rocky;
   const rng = createRng(hashSeed(body.textureSeed, 'shader'));
@@ -527,6 +527,20 @@ export function renderView3D(view, game, time, box, plan, shot = null) {
   return { bodies: out, ship: { x: (s.x * 0.5 + 0.5) * VIEW.width, y: (-s.y * 0.5 + 0.5) * VIEW.height } };
 }
 
+/** Light a world made by worldMesh from direction `light`, centred where its group stands. */
+export function aimWorld(group, light, time = 0) {
+  group.updateMatrixWorld(true);
+  group.userData.sphere.getWorldQuaternion(worldQuat);
+  rotMat.makeRotationFromQuaternion(worldQuat);
+  for (const u of group.userData.uniforms) {
+    u.uLight.value.copy(light);
+    if (u.uSunColor) u.uSunColor.value.setScalar(SUN_POWER);
+    if (u.uCenter) u.uCenter.value.setFromMatrixPosition(group.matrixWorld);
+    if (u.uRot) u.uRot.value.setFromMatrix4(rotMat);
+    if (u.uTime) u.uTime.value = time;
+  }
+}
+
 /**
  * Planet portraits for the 2D views (the map view and the discovery card): each world rendered by
  * the same shaders on a small offscreen WebGL canvas, seen from above and a little to the south,
@@ -576,15 +590,7 @@ export function createPortraits() {
     // Light from the screen direction `lightAngle` (y down), tipped a little toward the viewer.
     const a = turn * 0.05;
     const light = right.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, -Math.sin(a)).addScaledVector(toward, 0.45).normalize();
-    group.updateMatrixWorld(true);
-    group.userData.sphere.getWorldQuaternion(worldQuat);
-    rotMat.makeRotationFromQuaternion(worldQuat);
-    for (const u of group.userData.uniforms) {
-      u.uLight.value.copy(light);
-      if (u.uSunColor) u.uSunColor.value.setScalar(SUN_POWER);
-      if (u.uCenter) u.uCenter.value.set(0, 0, 0);
-      if (u.uRot) u.uRot.value.setFromMatrix4(rotMat);
-    }
+    aimWorld(group, light);
     camera.updateProjectionMatrix();
     renderer.setSize(want, want, false);
     post.render(scene, camera, { x: 0, y: 0, w: want, h: want }, 1);

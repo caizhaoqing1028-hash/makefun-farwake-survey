@@ -8,6 +8,7 @@ import { drawRoverBody, renderTerrain } from './draw-surface.js';
 import { adviseSurfaceMoves } from './advisor.js';
 import { COLORS, FONT, PLANET_TYPES, VIEW } from './config.js';
 import { hintBar, movesPlate, ruler, spacedText } from './ui-kit.js';
+import { LOG_BOX, MAP_BOX as CORNER_BOX, drawNextStrip, drawTopBar } from './hud-bar.js';
 
 const ROVER_BOX = { x: 14, y: 520, w: 318, h: 186 };
 const MAP_BOX = { x: 952, y: 456, w: 314, h: 250 };
@@ -72,14 +73,16 @@ function drawRoverPanel(ctx, game, time) {
   ctx.fillText(rover.hazard ? `IN ${rover.hazard.label}: HULL WEARS` : 'TERRAIN NOMINAL', x + 128, y + 154);
 }
 
-function drawSurfaceMap(ctx, game, time) {
+function drawSurfaceMap(ctx, game, time, box = MAP_BOX) {
   const { surface, rover } = game;
-  const { x, y, w, h } = MAP_BOX;
+  const { x, y, w, h } = box;
   panel(ctx, x, y, w, h, 'SURFACE MAP', '05');
-  const mw = w - 24;
+  // The map keeps its shape inside the plate, under the plate's title.
+  const room = h - 52;
+  const mw = Math.min(w - 24, (room * surface.width) / surface.height);
   const mh = (mw * surface.height) / surface.width;
-  const mx = x + 12;
-  const my = y + 42 + (h - 52 - mh) / 2;
+  const mx = x + (w - mw) / 2;
+  const my = y + 42 + (room - mh) / 2;
   ctx.drawImage(renderTerrain(surface), mx, my, mw, mh);
   ctx.strokeStyle = COLORS.panelEdge;
   ctx.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);
@@ -140,6 +143,52 @@ export function drawSurfaceHud(ctx, game, time, logGlow) {
   drawRoverPanel(ctx, game, time);
   drawContractsPanel(ctx, game);
   movesPlate(ctx, 'ROVER COMPUTER · NEXT MOVE', adviseSurfaceMoves(game));
+  drawToasts(ctx, game);
+  drawSurfacePrompt(ctx, game, time);
+}
+
+/** The rover's figures in one plate: speed, battery, samples, the ground under it. */
+function drawRoverStrip(ctx, game, time, x, y, w, h) {
+  const { rover, surface } = game;
+  panel(ctx, x, y, w, h, 'ROVER', '03');
+  const frac = rover.battery / rover.maxBattery;
+  const low = frac < 0.25;
+  ctx.textAlign = 'right';
+  ctx.font = `600 12px ${FONT.ui}`;
+  ctx.fillStyle = COLORS.dim;
+  ctx.fillText(`MULE-6 · ${Math.round(Math.abs(rover.speed) / 10)} km/h`, x + w - 12, y + 25);
+  ctx.textAlign = 'left';
+  ctx.font = `800 13px ${FONT.ui}`;
+  ctx.fillStyle = COLORS.green;
+  ctx.fillText('BATTERY', x + 12, y + 56);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.fillRect(x + 82, y + 47, 92, 10);
+  ctx.fillStyle = low && Math.sin(time * 8) > 0 ? COLORS.red : COLORS.green;
+  ctx.fillRect(x + 82, y + 47, 92 * frac, 10);
+  ctx.textAlign = 'right';
+  ctx.font = `700 15px ${FONT.mono}`;
+  ctx.fillStyle = low ? COLORS.red : COLORS.text;
+  ctx.fillText(`${Math.round(frac * 100)}%`, x + 214, y + 57);
+  const done = surface.sites.filter((s) => s.sampled).length;
+  ctx.fillStyle = COLORS.amber;
+  ctx.fillText(`${done}/${surface.sites.length}`, x + w - 12, y + 57);
+  ctx.font = `600 12px ${FONT.ui}`;
+  ctx.fillStyle = rover.hazard ? COLORS.red : COLORS.dim;
+  ctx.textAlign = 'left';
+  ctx.fillText(rover.hazard ? `IN ${rover.hazard.label}: HULL WEARS` : 'TERRAIN NOMINAL · SAMPLES', x + 12, y + 78);
+}
+
+/** The instruments over the 3D ground: the pilot view's bar and strip, the log, the rover, the map. */
+export function drawGroundHud(ctx, game, time, logGlow) {
+  const { surface, system } = game;
+  drawDamageVignette(ctx, game);
+  const label = PLANET_TYPES[surface.type]?.label ?? 'WORLD';
+  const done = surface.sites.filter((s) => s.sampled).length;
+  drawTopBar(ctx, game, time, `SURFACE OF ${surface.body.name.toUpperCase()}`, `${label} · ${done}/${surface.sites.length} SITES · DATA x${system.multiplier} PER SAMPLE`);
+  drawNextStrip(ctx, adviseSurfaceMoves(game), 'ROVER COMPUTER · NEXT MOVE');
+  drawSurveyLog(ctx, game, logGlow, LOG_BOX);
+  drawRoverStrip(ctx, game, time, CORNER_BOX.x, CORNER_BOX.y - 98, CORNER_BOX.w, 90);
+  drawSurfaceMap(ctx, game, time, CORNER_BOX);
   drawToasts(ctx, game);
   drawSurfacePrompt(ctx, game, time);
 }

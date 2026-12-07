@@ -1,6 +1,6 @@
 [
   { "name": "1-pilot.jpg", "query": "?shot=pilot&seed=1" },
   { "name": "2-flight.jpg", "query": "?shot=deep&seed=1" },
-  { "name": "3-surface.jpg", "query": "?shot=surface&seed=7" },
+  { "name": "3-surface.jpg", "query": "?shot=surface&seed=1" },
   { "name": "4-discovery.jpg", "query": "?shot=discovery&seed=7" }
 ]
